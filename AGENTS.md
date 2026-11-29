@@ -63,7 +63,7 @@ CMS 管理画面・デプロイ関連（`admin/`（SPA）, `admin-worker/`（バ
 - `data-gen-cloned` は **gentl が自動生成する描画クローン**。**手で編集・追加・削除しない**。
 - `<template data-gen-*>` ソースは **絶対に消さない**（消すと二重描画・冪等性崩壊）。動的表示は必ず
   `<template data-gen-scope>`（または `data-gen-repeat`/`data-gen-if`/`data-gen-include`）の内側に置く。
-- 未入力がありうる配列の `data-gen-repeat` は、その `<template>` 自身に `data-gen-if` を付ける（配列でないとページごと `RENDER_ERROR`・空配列は `data-gen-if` で真）→ `docs/frelio/gentl-if-and-repeat.md`
+- 未入力がありうる配列の `data-gen-repeat` は、その `<template>` 自身に `data-gen-if` を付ける（付けないと配列でないとき警告が出る。未定義・`null`・空配列は `data-gen-if` で偽）→ `docs/frelio/gentl-if-and-repeat.md`
 - `_parts/*.htm`（head/header/footer）を変更したら **`npm run bake`** で全ページへ伝播させる。file:// で
   クローム＋実データを確認するのは bake 後。スタイル込みの確認は `npm run dev`。
 - 詳細 → `docs/frelio/template-bake.md`・[テンプレート規約](#テンプレート規約)

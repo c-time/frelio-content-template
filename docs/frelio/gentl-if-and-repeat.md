@@ -1,35 +1,30 @@
-# gentl の条件分岐（data-gen-if）と繰り返し（data-gen-repeat）の現行挙動
+# gentl の条件分岐（data-gen-if）と繰り返し（data-gen-repeat）の挙動
 
 > AI コーディングアシスタント向け文書の一部。入口（必ず守るルールと索引）はリポジトリ直下の `AGENTS.md`。
 
-テンプレートエンジン `@c-time/gentl`（1.3.4 で確認）の**実際の挙動**をまとめる。gentl 本体の README と
-食い違う点があり、テンプレートを書くときは**この文書の挙動を前提にする**（本体側を直すかどうかは未定。
-本体の挙動が変わったらこの文書も更新される）。
+テンプレートエンジン `@c-time/gentl` **1.4.0 以降**の挙動をまとめる。1.4.0 で、空配列の判定と繰り返しの失敗時の
+扱いが gentl 本体の README どおりに直った。サイトに入っている版は `npm ls @c-time/gentl` で確認でき、
+1.3.x のままなら `npm update @c-time/gentl` で上げる（1.3.x での違いは末尾の「1.3.x との違い」）。
 
 ## data-gen-if の真偽判定
 
-値を JavaScript の真偽値としてそのまま判定する（`!値` なら出さない）。
+配列は件数で、それ以外は JavaScript の真偽値で判定する。
 
 | 値 | 判定 |
 |---|---|
 | 未定義（キーが無い）・`null`・`false`・`0`・`""` | 偽（出さない） |
-| **空配列 `[]`** | **真（出す）** |
+| **空配列 `[]`** | **偽（出さない）** |
+| 1 件以上の配列 | 真（出す） |
 | 空オブジェクト `{}` | 真（出す） |
 | 文字列 `"false"`・`"0"` | 真（出す） |
 
-gentl の README には「`[]` は偽／配列は `length > 0` で判定」とあるが、**現行の実装では空配列は真**。
-`data-gen-if="items"` は「配列が 0 件か」ではなく「値があるか」の判定にしかならない。
+### 0 件のとき見出しごと出さない
 
-### 0 件のとき見出しごと出さない（現行 gentl での書き方）
-
-件数は `data-gen-if="items.length"` で判定する（データパスはドット区切りで `length` も参照でき、`0` は偽）。
-ただし `items` が `null` のとき `items.length` は例外になり**そのページが生成されない**（`RENDER_ERROR`）。
-未定義のときは偽になるが、データ参照の警告がレポートに出る。任意項目の配列（未入力の記事がありうる）は、
-外側の `<template>` で値の有無を、内側の要素で件数を判定する:
+配列そのものを `data-gen-if` に渡す。未定義・`null`・空配列のどれでも偽になり、警告も出ない:
 
 ```html
 <template data-gen-scope="" data-gen-if="relatedItems">
-  <section class="related" data-gen-if="relatedItems.length">
+  <section class="related">
     <h2>関連記事</h2>
     <ul>
       <template data-gen-scope="" data-gen-repeat="relatedItems" data-gen-repeat-name="item">
@@ -40,28 +35,29 @@ gentl の README には「`[]` は偽／配列は `length > 0` で判定」と�
 </template>
 ```
 
-- 外側の `data-gen-if="relatedItems"`: 未定義・`null` ならテンプレートの中身を一切処理しない（例外も警告も出ない）。
-- 内側の `data-gen-if="relatedItems.length"`: 空配列のとき見出しごと消す。
-- データが必ず配列になる（未定義・`null` にならない）と分かっているなら、`<template data-gen-scope="" data-gen-if="relatedItems.length">` 1 段でもよい。
+- `data-gen-if="relatedItems.length"` でも判定できる（`0` は偽）。ただし `relatedItems` が未定義・`null` のときは
+  偽になるうえにデータ参照の警告がレポートに出るので、配列そのものを渡すほうがよい。
+- 判定は外側の `<template>` に付ける。要素（`<section data-gen-if="relatedItems">`）に付けても見出しは消えるが、
+  要素の `data-gen-if` は中の `<template>` を展開したあとに評価されるため、未定義・`null` のとき内側の繰り返しが
+  警告を出す（次節）。
 
-## data-gen-repeat が失敗するとページごと生成されない
+## data-gen-repeat が描画できないときはスキップして警告する
 
-次の場合、gentl は**例外を投げ、そのページ全体が生成されない**（`generate:html` のレポートに `RENDER_ERROR`。
-他のページの生成は続く。`npm run dev` のプレビューは 500 でエラー内容を表示する）。gentl の README には
-「処理をスキップする」とあるが、現行の実装はスキップしない。
+次の場合、gentl は**その繰り返しだけを描画せず、警告を出して続行する**（ページは生成される）。警告は
+`generate:html` のレポートに出る。
 
-| 状況 | エラーメッセージ |
+| 状況 | 警告メッセージ |
 |---|---|
-| 繰り返す対象が配列でない（未定義・`null`・文字列・オブジェクト） | `"<repeat-name の値>" is not array at data-gen-repeat` |
-| `data-gen-repeat-name` が無い・空 | `data-gen-repeat depend data-gen-repeat-name` |
+| 繰り返す対象が配列でない（未定義・`null`・文字列・オブジェクト） | `Repeat skipped: "<data-gen-repeat の値>" is not array (<型>)` |
+| `data-gen-repeat-name` が無い・空 | `Repeat skipped: data-gen-repeat-name is missing` |
 
-空配列 `[]` はエラーにならず、0 回繰り返す（何も出ない）。
+空配列 `[]` は警告にならず、0 回繰り返す（何も出ない）。
 
 ### 任意項目の配列は `<template>` 自身に data-gen-if を付ける
 
 未入力の記事がありうる配列（任意のタグ・関連リンク等）は、**繰り返す `<template>` 自身**に
-`data-gen-if` を付ける。`<template>` の `data-gen-if` は繰り返しより先に評価されるので、未定義・`null` なら
-繰り返しごとスキップされる:
+`data-gen-if` を付ける。`<template>` の `data-gen-if` は繰り返しより先に評価されるので、未定義・`null`・空配列なら
+繰り返しごとスキップされ、警告も出ない:
 
 ```html
 <ul>
@@ -71,17 +67,17 @@ gentl の README には「`[]` は偽／配列は `length > 0` で判定」と�
 </ul>
 ```
 
-**外側の要素に付けた `data-gen-if` では回避できない。** 要素の `data-gen-if` はその中の `<template>` を
-展開したあとに評価されるため、先に繰り返しが失敗する:
+**外側の要素に付けた `data-gen-if` では警告を防げない。** 要素の `data-gen-if` はその中の `<template>` を
+展開したあとに評価されるため、先に繰り返しが評価される:
 
 ```html
-<!-- NG: tags が未定義だと、div の判定より先に内側の繰り返しが失敗してページが RENDER_ERROR -->
+<!-- tags が未定義だと、div は消えるが、内側の繰り返しが「Repeat skipped」の警告を出す -->
 <div data-gen-if="tags">
   <template data-gen-scope="" data-gen-repeat="tags" data-gen-repeat-name="tag">…</template>
 </div>
 ```
 
-見出しごと消したい場合は、前節の「外側の `<template>` で値の有無 → 内側の要素で件数」の形にする。
+見出しごと消したい場合は、前節のとおり外側の `<template>` に `data-gen-if` を付ける。
 
 ### data-gen-scope は入れ子の `<template>` にも必要
 
@@ -98,7 +94,7 @@ gentl が処理するのは `data-gen-scope` 属性を持つ `<template>` だけ
 1. `data-gen-if` — 偽ならこの `<template>` を丸ごとスキップ（中身は評価されない）
 2. `data-gen-comment` — 付いていればスキップ
 3. `data-gen-include` — 付いていれば取り込んで描画し、ここで終わる（同じ `<template>` の `data-gen-repeat` は使われない）
-4. `data-gen-repeat` — `data-gen-repeat-name` の有無 → 対象が配列か、を確認（失敗すると例外）し、要素ごとに下の「要素単位」を実行
+4. `data-gen-repeat` — `data-gen-repeat-name` の有無 → 対象が配列か、を確認（満たさなければ警告してスキップ）し、要素ごとに下の「要素単位」を実行
 
 **要素単位**（`<template>` の中身。繰り返しなら 1 件ごと。`data-gen-include` で取り込んだ中身も 2.〜7. の順）:
 
@@ -109,3 +105,17 @@ gentl が処理するのは `data-gen-scope` 属性を持つ `<template>` だけ
 5. `data-gen-json`
 6. `data-gen-attrs`
 7. `data-gen-if` — 偽ならその要素を削除（中の入れ子 `<template>` は 2. で既に評価済み）
+
+## 1.3.x との違い
+
+`@c-time/gentl` 1.3.x では次の点が異なる。1.3.x 向けに書いたテンプレートは 1.4.0 でも同じ出力になるので、
+書き直す必要はない。
+
+| | 1.3.x | 1.4.0 以降 |
+|---|---|---|
+| `data-gen-if` に空配列 `[]` | 真（出す） | 偽（出さない） |
+| `data-gen-repeat` の対象が配列でない／`data-gen-repeat-name` が無い | 例外。そのページが生成されない（`RENDER_ERROR`） | その繰り返しだけスキップして警告 |
+| データパスの途中が `null`（`items` が `null` のときの `items.length` など） | 例外。そのページが生成されない | 値なし（偽）として扱い警告 |
+
+1.3.x で 0 件の見出しを消すには、外側の `<template data-gen-if="items">` で値の有無を、内側の要素の
+`data-gen-if="items.length"` で件数を判定する 2 段の書き方が必要だった。
