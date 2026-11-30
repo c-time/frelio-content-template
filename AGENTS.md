@@ -71,7 +71,8 @@ CMS 管理画面・デプロイ関連（`admin/`（SPA）, `admin-worker/`（バ
 ### 2. コンテンツに画像／ファイルを入れるとき（R2 登録）
 
 - 画像・ファイルは **先に R2 に登録**する（CMS の「ストレージ」画面、または file-upload Worker の
-  `/upload`・`/upload-set`。API 手順は Frelio 本体の [docs/external-api.md](https://github.com/c-time/frelio/blob/master/docs/external-api.md)）。**テンプレートの静的フォールバック
+  `/upload`・`/upload-set`。API 手順は Frelio 本体の [docs/external-api.md](https://github.com/c-time/frelio/blob/master/docs/external-api.md)）。
+  画像は `npx @c-time/frelio-cli upload-image <画像>`（要 `npm i -D sharp`・env `FRELIO_PAT`）でサイズ違いまで登録でき、画像フィールドの値が出る。**テンプレートの静的フォールバック
   （`/images/placeholder.jpg` 等）や自前の仮画像をそのまま使わない。**
 - image / file フィールドの `url` には R2 の **生キー**（例: `2026/<uuid>/medium.webp`）を入れる。
   **`/storage/` は付けない**（レシピの customField が前置する）。先頭スラッシュ付きパス・ローカルパス・
