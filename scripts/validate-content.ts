@@ -149,6 +149,12 @@ function collectJsonFiles(dir: string): string[] {
   return out
 }
 
+/** パス contents/<status>/<contentTypeId>/<contentId>.json から contentTypeId を取り出す。 */
+function contentTypeIdFromPath(file: string): string | undefined {
+  const m = file.replace(/\\/g, '/').match(/\/contents\/(?:published|private)\/([^/]+)\/[^/]+\.json$/)
+  return m?.[1]
+}
+
 function main() {
   const fieldMap = loadFieldMap()
 
@@ -163,7 +169,11 @@ function main() {
       addFinding('error', file, '(json)', 'JSON として読み込めない')
       continue
     }
-    const keys = fieldMap[content.contentTypeId]
+    if (file.endsWith('/_index.json') || file.endsWith('\\_index.json')) continue // 一覧用インデックスはコンテンツではない
+    // ファイル本体は contentTypeId を持たない（パス contents/<status>/<contentTypeId>/<contentId>.json
+    // から導出する派生情報）。本体に無ければパスから補う。
+    const contentTypeId = content.contentTypeId ?? contentTypeIdFromPath(file)
+    const keys = contentTypeId ? fieldMap[contentTypeId] : undefined
     if (!keys) continue // スキーマ未知の型はスキップ（別途 rebuild で検出される想定）
     checked++
 
