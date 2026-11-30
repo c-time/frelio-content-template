@@ -32,6 +32,7 @@ CMS 管理画面・デプロイ関連（`admin/`（SPA）, `admin-worker/`（バ
 | `staging` / `main` を手動で進める・プレビュー URL を知りたい・Dependabot・差分ビルドで更新されない（全て再ビルド）・本番のロールバック（後の main の進め方） | `docs/frelio/branch-and-deploy.md` |
 | sitemap.xml / robots.txt の自動生成・robots.txt の上書き・プレビューの noindex・CI の機械チェック（validate / bake:check） | `docs/frelio/branch-and-deploy.md` |
 | `_parts/*.htm` を変えた・file:// でテンプレを確認したい（bake） | `docs/frelio/template-bake.md` |
+| ページ（JS/CSS エントリ）を足す・JS をビルドせずそのまま公開する・`frelio.build.json` | `docs/frelio/build-config.md` |
 | `build-data-recipe.json` を触る（outputPath・ページネーション・前後ナビ・customField） | `docs/frelio/build-recipe.md` |
 | `data-gen-if` / `data-gen-repeat` の判定・0 件や未入力の配列の扱い・処理順 | `docs/frelio/gentl-if-and-repeat.md` |
 | `html` フィールドのエディタ設定・本文の表／グリッド／条件付き改行／見出しの改行制御と、その CSS | `docs/frelio/layout-html-editor.md` |
@@ -305,7 +306,7 @@ gentl の規約ではなく、レシピの書き方次第。
 
 - 共通の初期化ロジックは `common/scripts/index.ts` に集約
 - 各機能は `common/scripts/features/` にファイル分離
-- ページ固有の JS が必要な場合は `{page}/scripts/index.ts` に追加
+- ページ固有の JS が必要な場合は `{page}/scripts/index.ts` に追加（ビルド対象に自動で入る。`vite.config.ts` は編集しない。除外・追加・素の JS のコピーは `frelio.build.json`）
 
 ## テンプレート規約
 

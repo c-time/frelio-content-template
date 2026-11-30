@@ -2,8 +2,48 @@ import { defineConfig, type Plugin } from 'vite'
 import { resolve } from 'path'
 import { spawn, type ChildProcess } from 'child_process'
 import { gentlPreviewPlugin } from './vite-plugins/gentl-preview-plugin'
+import { loadBuildConfig, resolveEntries, TEMPLATES_DIR } from './scripts/lib/build-config'
 
-const root = resolve(__dirname, 'frelio-data/site/templates')
+const root = resolve(__dirname, TEMPLATES_DIR)
+
+/**
+ * ページ別エントリはテンプレートの配置から自動で拾う（`<page>/scripts/index.ts` → `<page>/scripts/index.js`）。
+ * ページを足しても、ここを編集する必要はない。除外・追加・そのままコピーは frelio.build.json で指定する
+ * （scripts/lib/build-config.ts・docs/frelio/build-config.md）。
+ */
+const buildConfig = loadBuildConfig(__dirname)
+const { entries, warnings: entryWarnings } = resolveEntries(root, buildConfig)
+for (const w of entryWarnings) console.warn(`[frelio.build] ${w}`)
+
+/** エントリが 1 つも無いときの仮エントリ（Rollup は入力 0 件だとエラーになるため） */
+const EMPTY_ENTRY_ID = '\0frelio-empty-entry'
+
+/**
+ * エントリが 1 つも無い（すべて除外した・staticDirs でコピーに回した等）ときも build を成功させる。
+ * 中身の無い仮エントリでビルドを通し、出力からは取り除く（public/ には何も書かない）。
+ */
+function emptyEntryPlugin(): Plugin {
+  return {
+    name: 'frelio-empty-entry',
+    apply: 'build',
+    resolveId(id) {
+      return id === EMPTY_ENTRY_ID ? id : null
+    },
+    load(id) {
+      return id === EMPTY_ENTRY_ID ? 'export {}' : null
+    },
+    buildStart() {
+      this.info('バンドルするエントリがありません（バンドルを省略します）')
+    },
+    onLog(_level, log) {
+      // 仮エントリの「空のチャンク」警告は意図どおりなので出さない
+      if (log.code === 'EMPTY_BUNDLE') return false
+    },
+    generateBundle(_, bundle) {
+      for (const fileName of Object.keys(bundle)) delete bundle[fileName]
+    },
+  }
+}
 
 /** dev server 起動時にコンテンツ変更監視を自動開始する Vite プラグイン */
 function contentWatcherPlugin(): Plugin {
@@ -87,6 +127,7 @@ export default defineConfig(({ command }) => ({
     gentlPreviewPlugin({ projectRoot: __dirname }),
     contentWatcherPlugin(),
     cssRelocatePlugin(),
+    ...(Object.keys(entries).length === 0 ? [emptyEntryPlugin()] : []),
   ],
   css: {
     preprocessorOptions: {
@@ -101,14 +142,7 @@ export default defineConfig(({ command }) => ({
     emptyOutDir: false,
     cssCodeSplit: true,
     rollupOptions: {
-      input: {
-        'common/scripts/index':  resolve(root, 'common/scripts/index.ts'),
-        'scripts/index':         resolve(root, 'scripts/index.ts'),
-        'about/scripts/index':   resolve(root, 'about/scripts/index.ts'),
-        'contact/scripts/index': resolve(root, 'contact/scripts/index.ts'),
-        'news/scripts/index':    resolve(root, 'news/scripts/index.ts'),
-        'faq/scripts/index':     resolve(root, 'faq/scripts/index.ts'),
-      },
+      input: Object.keys(entries).length > 0 ? entries : { 'frelio-empty': EMPTY_ENTRY_ID },
       output: {
         entryFileNames: '[name].js',
         assetFileNames: '[name].[ext]',

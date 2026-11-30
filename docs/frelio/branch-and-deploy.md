@@ -160,3 +160,5 @@ R2 未登録の画像参照、未 bake のテンプレート等）もここで�
 新版を取り込むときは `--script <パス>=update`（`*.frelio-bak` に退避して上書き）、今後も上げないなら
 `--script <パス>=pin`（manifest の `pinned` に入る）。`.frelio/manifest.json` はコミットしておく。
 旧版のまま残っているスクリプトは `npx @c-time/frelio-cli doctor` が報告する。
+エントリの除外・追加や JS をビルドせずコピーする等は、スクリプトを編集せず `frelio.build.json`（サイト所有・update は触らない）で
+指定すると、スクリプトを未編集のまま保てる（`docs/frelio/build-config.md`）。
