@@ -43,6 +43,7 @@ CMS 管理画面・デプロイ関連（`admin/`（SPA）, `admin-worker/`（バ
 | 日時のタイムゾーン設定・公開日の持ち方 | `docs/frelio/dates-and-timezones.md` |
 | ページごとの title / description / OGP / canonical を作る | `docs/frelio/page-meta.md` |
 | RSS / Atom フィードを出す（list レシピの `feed`）・head の `<link rel="alternate">` | `docs/frelio/feed.md` |
+| UI 部品（ダイアログ・メニュー・カルーセル等）・フォーム・レイアウト・アニメーションを新規に書く・表示速度やアクセシビリティを作り込む | `docs/frelio/modern-web-guidance.md`（Web 上の Modern Web Guidance を読みに行く手順と、Frelio の規則を優先する項目） |
 
 `AGENTS.md` / `CLAUDE.md` / `docs/frelio/` は `npx @c-time/frelio-cli update` で最新のテンプレートに更新される
 （差分があれば `<file>.frelio-bak` に退避して上書き）。案件固有のメモはこれらに書かず別ファイルに置く。
@@ -283,6 +284,13 @@ gentl の規約ではなく、レシピの書き方次第。
 - ブリーフに記入がある → その世界観に**忠実に従って**作り込む（＝ここで冒険してよい／すべき）。
 - ブリーフが**未記入・空欄が多い** → 勝手に無難な既定で埋めず、**まず記入・方向性の確認を促す**。
   デザインの入力が無いと安全側（無機質）に倒れるため、入力を引き出すことを優先する。
+
+## ブラウザ対応（Baseline）
+
+This project's Baseline target is Baseline Widely available.
+
+UI・フォーム・レイアウトを新規に書く前に `docs/frelio/modern-web-guidance.md` の手順で最新のガイドを読む。
+ガイドの推奨が下の CSS 記法ルール・テンプレート規約とぶつかるときは、**このファイルの規則が優先**。
 
 ## CSS 記法ルール（FLOCSS 亜種・厳格）
 
