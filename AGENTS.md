@@ -41,7 +41,7 @@ CMS 管理画面・デプロイ関連（`admin/`（SPA）, `admin-worker/`（バ
 | 予約反映（指定時刻の自動公開／非公開） | `docs/frelio/scheduled-publish.md`（セットアップは `workers/scheduled-publish/README.md`） |
 | ファイル限定配信（期限付きダウンロード URL のメール配信） | `workers/file-delivery/README.md` |
 | 日時のタイムゾーン設定・公開日の持ち方 | `docs/frelio/dates-and-timezones.md` |
-| ページごとの title / description / OGP / canonical を作る | `docs/frelio/page-meta.md` |
+| ページごとの title / description / OGP / canonical を作る・`data-gen-insert-before` の理由と CSS への影響 | `docs/frelio/page-meta.md` |
 | RSS / Atom フィードを出す（list レシピの `feed`）・head の `<link rel="alternate">` | `docs/frelio/feed.md` |
 | UI 部品（ダイアログ・メニュー・カルーセル等）・フォーム・レイアウト・アニメーションを新規に書く・表示速度やアクセシビリティを作り込む | `docs/frelio/modern-web-guidance.md`（Web 上の Modern Web Guidance を読みに行く手順と、Frelio の規則を優先する項目） |
 
@@ -65,6 +65,10 @@ CMS 管理画面・デプロイ関連（`admin/`（SPA）, `admin-worker/`（バ
 - `data-gen-cloned` は **gentl が自動生成する描画クローン**。**手で編集・追加・削除しない**。
 - `<template data-gen-*>` ソースは **絶対に消さない**（消すと二重描画・冪等性崩壊）。動的表示は必ず
   `<template data-gen-scope>`（または `data-gen-repeat`/`data-gen-if`/`data-gen-include`）の内側に置く。
+- `data-gen-scope` の `<template>`（head・body とも。`data-gen-include` は除く）には **`data-gen-insert-before=""` を付ける**。
+  付け忘れると、LINE などのクローラーが `<template>` の中のダミー（title・og:*・h1）を本物より先に拾う。
+  付けると描画結果が `<template>` の前に並ぶ（繰り返しでは `<template>` が親の最後の子になる）ので、`:last-child`・`:nth-child()` などの CSS はそれを前提に書く（詳細は `docs/frelio/page-meta.md`）。
+- title / description / og:* の「Frelio Demo」は雛形の仮の値（init では置き換わらない）。公開前にサイトの名前・説明に書き換える。
 - 未入力がありうる配列の `data-gen-repeat` は、その `<template>` 自身に `data-gen-if` を付ける（付けないと配列でないとき警告が出る。未定義・`null`・空配列は `data-gen-if` で偽）→ `docs/frelio/gentl-if-and-repeat.md`
 - `_parts/*.htm`（head/header/footer）を変更したら **`npm run bake`** で全ページへ伝播させる。file:// で
   クローム＋実データを確認するのは bake 後。スタイル込みの確認は `npm run dev`。
@@ -181,7 +185,7 @@ npm run generate:html      # HTML 生成（data-json → public/）
 npm run bake               # テンプレ焼き込み（include/repeat を解決しテンプレ自身へ書き戻し）
 npm run validate:schema    # JSON 構造の検証（content_types/ui/views/recipe/contents が型に合うか・レシピの未知キーは warn、--strict で error）
 npm run validate:content   # コンテンツ画像参照の検証（R2 生キー形式か・プレースホルダ流用がないか）
-npm run validate:templates # テンプレートのデータ束縛の検証（html フィールドを data-gen-text で出していないか）
+npm run validate:templates # テンプレートの検証（html フィールドを data-gen-text で出していないか・data-gen-insert-before の付け忘れ・雛形のサイト名の残り）
 npm run validate           # スキーマ + 画像参照 + テンプレート束縛の検証（validate:schema + :content + :templates）
 npm run check              # 総合チェック（generate → bake 鮮度検証 → validate）
 npm run generate:sitemap   # sitemap.xml 生成
@@ -320,7 +324,8 @@ UI・フォーム・レイアウトを新規に書く前に `docs/frelio/modern-
 
 - テンプレートエンジン: gentl（`data-gen-*` 属性ベース）
 - テンプレートは valid HTML。共通クローム（head/header/footer）は `_parts/*.htm` を `data-gen-include` で取り込む（静的フォールバックは併記しない＝二重描画を防ぐ）。
-- **動的コンテンツ（`data-gen-text`/`data-gen-html`/`data-gen-attrs` 等）は必ず `<template data-gen-scope>`（または `data-gen-repeat`/`data-gen-if`/`data-gen-include`）の内側に置く。** gentl はトップレベル（scope 外）の `data-gen-*` を描画しない。描画結果は `data-gen-cloned` 兄弟として `<template>` の直後に追記され、`<template>` ソースは保持される（不可視・再ビルド/再 bake 可能）。
+- **動的コンテンツ（`data-gen-text`/`data-gen-html`/`data-gen-attrs` 等）は必ず `<template data-gen-scope>`（または `data-gen-repeat`/`data-gen-if`/`data-gen-include`）の内側に置く。** gentl はトップレベル（scope 外）の `data-gen-*` を描画しない。描画結果は `data-gen-cloned` 兄弟として追記され、`<template>` ソースは保持される（不可視・再ビルド/再 bake 可能）。
+- **`data-gen-scope` の `<template>` には `data-gen-insert-before=""` を付ける**（`data-gen-include` の `<template>` は除く）。描画結果が `<template>` の直前に出る（付けないと直後）。LINE などのクローラーは `<template>` の中のダミーも通常のタグとして読むため、本物を先に置く。並び順に依存する CSS への影響と詳細は `docs/frelio/page-meta.md`（`npm run validate:templates` が付け忘れを WARN にする）。
 - **要素の中身を出すときは、フィールドの型で `data-gen-text` と `data-gen-html` を使い分ける。** 取り違えると描画が壊れる（`npm run validate:templates` で機械検出できる）:
 
   | フィールド型 | 使う属性 | 理由 / 誤用の症状 |

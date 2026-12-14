@@ -5,28 +5,30 @@
   <!-- 記事ごとのタイトル。gentl は属性/テキストで文字列結合できないため、ページタイトルは
        レシピの customField pageTitle（{$this.title} | {$site.title}。{$site.title} は admin/config.json の
        siteTitle）で組み立ててバインドする。
-       <template data-gen-scope> 内の <title> は素のブラウザでは不可視で、描画時に下に
-       <title data-gen-cloned> が追記される（= 実際に有効になるのはそちら）。 -->
+       下の template の中身はダミーで、素のブラウザでは表示されない。描画結果（data-gen-cloned 付きの title や meta）は
+       data-gen-insert-before によって template の直前に出力され、実際に有効になるのはそちら。
+       LINE などのクローラーは template の中身も通常のタグとして読むため、本物を template より先に置く
+       （data-gen-scope の template にはすべて data-gen-insert-before を付ける。docs/frelio/page-meta.md）。 -->
   <!-- 【参考実例】ページごとの description / OGP / canonical（docs/frelio/page-meta.md）
        値はレシピの customField（metaDescription / canonicalUrl / ogImage）と include.site の site.title。
        絶対 URL は {$site.url}（admin/config.json の productionUrl）から組み立てる。
        未入力の項目は data-gen-if でタグごと出さない（data-gen-if の template は入れ子にせず head 直下に並べる）。
        productionUrl（site.url）が未設定なら canonical / og:url / og:image を、siteTitle（site.title）が未設定なら
        og:site_name を出さない（相対 URL や空の値を出さないため。要素の data-gen-if は template 内でも効く）。 -->
-  <template data-gen-scope="">
-    <title data-gen-text="pageTitle">記事タイトル | Frelio Demo</title>
+  <template data-gen-scope="" data-gen-insert-before="">
+    <title data-gen-text="pageTitle">記事タイトル | サイト名</title>
     <link rel="canonical" data-gen-if="site.url" data-gen-attrs="href:canonicalUrl" href="https://example.com/news/slug/">
     <meta property="og:type" content="article">
     <meta property="og:title" data-gen-attrs="content:title" content="記事タイトル">
     <meta property="og:url" data-gen-if="site.url" data-gen-attrs="content:canonicalUrl" content="https://example.com/news/slug/">
-    <meta property="og:site_name" data-gen-if="site.title" data-gen-attrs="content:site.title" content="Frelio Demo">
+    <meta property="og:site_name" data-gen-if="site.title" data-gen-attrs="content:site.title" content="サイト名">
     <meta name="twitter:card" content="summary_large_image">
   </template>
-  <template data-gen-scope="" data-gen-if="metaDescription">
+  <template data-gen-scope="" data-gen-if="metaDescription" data-gen-insert-before="">
     <meta name="description" data-gen-attrs="content:metaDescription" content="記事の概要">
     <meta property="og:description" data-gen-attrs="content:metaDescription" content="記事の概要">
   </template>
-  <template data-gen-scope="" data-gen-if="eyecatch">
+  <template data-gen-scope="" data-gen-if="eyecatch" data-gen-insert-before="">
     <meta property="og:image" data-gen-if="site.url" data-gen-attrs="content:ogImage" content="https://example.com/storage/eyecatch.webp">
   </template>
   <!-- 【参考実例】RSS フィードの自動検出。フィード本体はレシピの list の feed が public/news/feed.xml に出力する
@@ -39,7 +41,7 @@
   <template data-gen-scope="" data-gen-include="_parts/header.htm"></template>
 
   <main class="l-main">
-    <template data-gen-scope="">
+    <template data-gen-scope="" data-gen-insert-before="">
       <article class="p-article">
         <div class="p-article__inner">
           <header class="p-article__header">
@@ -63,7 +65,7 @@
                srcset はレシピの customField { "field": "eyecatchSrcset", "source": "{$this.eyecatch}", "type": "srcset" }
                が保存済みのサイズ違い（thumbnail〜retina の WebP）から組み立てる（例: "/storage/…/small.webp 640w, …"）。
                sizes は表示幅（.p-article の max-width 780px）に合わせた静的な値。 -->
-          <template data-gen-scope="" data-gen-if="eyecatch">
+          <template data-gen-scope="" data-gen-if="eyecatch" data-gen-insert-before="">
             <div class="p-article__eyecatch">
               <img class="p-article__eyecatch__image" data-gen-attrs="src:eyecatchSrc,srcset:eyecatchSrcset,alt:title" sizes="(min-width: 780px) 780px, 100vw" src="/images/placeholder.jpg" alt="記事タイトル">
             </div>
@@ -74,13 +76,13 @@
 
           <!-- 前/次の記事ナビ（レシピの navigation 設定で prev/next が解決される。端では null） -->
           <nav class="p-article__nav">
-            <template data-gen-scope="" data-gen-if="prev">
+            <template data-gen-scope="" data-gen-if="prev" data-gen-insert-before="">
               <a class="p-article__nav-prev" data-gen-attrs="href:prev.href">
                 <span class="p-article__nav-label">← 前の記事</span>
                 <span class="p-article__nav-title" data-gen-text="prev.title">前の記事タイトル</span>
               </a>
             </template>
-            <template data-gen-scope="" data-gen-if="next">
+            <template data-gen-scope="" data-gen-if="next" data-gen-insert-before="">
               <a class="p-article__nav-next" data-gen-attrs="href:next.href">
                 <span class="p-article__nav-label">次の記事 →</span>
                 <span class="p-article__nav-title" data-gen-text="next.title">次の記事タイトル</span>

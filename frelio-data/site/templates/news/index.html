@@ -28,7 +28,7 @@
                  { "field": "href", "source": "/news/{$this.slug}/", "type": "string" }
                と組み立てた article.href をバインドする。値は詳細レシピの outputPath
                (news/{$this.slug}/index.json → URL /news/{slug}/) と一致させること。 -->
-          <template data-gen-scope="" data-gen-repeat="pagedItems" data-gen-repeat-name="article">
+          <template data-gen-scope="" data-gen-repeat="pagedItems" data-gen-repeat-name="article" data-gen-insert-before="">
             <li class="p-news-list__item">
               <a class="c-card--news" data-gen-attrs="href:article.href">
                 <div class="c-card__body">
@@ -55,17 +55,17 @@
              生成側が出力パス（outputPath の {$page} / pagination.startPath）から組み立て済みなので、そのままバインドする。
              current は aria-current="true"/"false" として出力し、CSS で現在ページを強調する。 -->
         <nav class="p-news-list__pager" aria-label="ページ送り">
-          <template data-gen-scope="" data-gen-if="prevPage">
+          <template data-gen-scope="" data-gen-if="prevPage" data-gen-insert-before="">
             <a class="p-news-list__pager-prev" rel="prev" data-gen-attrs="href:prevPage.href">前へ</a>
           </template>
           <ol class="p-news-list__pager-pages">
-            <template data-gen-scope="" data-gen-repeat="pages" data-gen-repeat-name="page">
+            <template data-gen-scope="" data-gen-repeat="pages" data-gen-repeat-name="page" data-gen-insert-before="">
               <li class="p-news-list__pager-item">
                 <a class="p-news-list__pager-page" data-gen-attrs="href:page.href,aria-current:page.current" data-gen-text="page.number">1</a>
               </li>
             </template>
           </ol>
-          <template data-gen-scope="" data-gen-if="nextPage">
+          <template data-gen-scope="" data-gen-if="nextPage" data-gen-insert-before="">
             <a class="p-news-list__pager-next" rel="next" data-gen-attrs="href:nextPage.href">次へ</a>
           </template>
         </nav>

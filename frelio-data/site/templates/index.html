@@ -10,10 +10,10 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="Frelio Demo">
   <meta property="og:description" content="GitHub + Cloudflare で動く、シンプルな Git ベース CMS「Frelio」のデモサイトです。">
-  <template data-gen-scope="">
+  <template data-gen-scope="" data-gen-insert-before="">
     <link rel="canonical" data-gen-if="site.url" data-gen-attrs="href:canonicalUrl" href="https://example.com/">
     <meta property="og:url" data-gen-if="site.url" data-gen-attrs="content:canonicalUrl" content="https://example.com/">
-    <meta property="og:site_name" data-gen-if="site.title" data-gen-attrs="content:site.title" content="Frelio Demo">
+    <meta property="og:site_name" data-gen-if="site.title" data-gen-attrs="content:site.title" content="サイト名">
   </template>
   <link rel="stylesheet" href="/styles/index.css">
   <script type="module" src="/scripts/index.js"></script>
@@ -39,7 +39,7 @@
                  { "field": "href", "source": "/news/{$this.slug}/", "type": "string" }
                と組み立てた article.href をバインドする。値は詳細レシピの outputPath
                (news/{$this.slug}/index.json → URL /news/{slug}/) と一致させること。 -->
-          <template data-gen-scope="" data-gen-repeat="latestNews" data-gen-repeat-name="article">
+          <template data-gen-scope="" data-gen-repeat="latestNews" data-gen-repeat-name="article" data-gen-insert-before="">
             <li class="p-news-list__item">
               <a class="c-card--news" data-gen-attrs="href:article.href">
                 <div class="c-card__body">

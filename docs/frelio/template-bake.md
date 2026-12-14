@@ -20,7 +20,8 @@ npm run bake:check   # 冪等性検証（CI 用・焼き込みが最新でなけ
   file:// で開いてクローム＋実データを確認する。
 - **冪等**: gentl 出力は `<template data-gen-*>` ソースを保持する（ブラウザでは不可視）。描画結果は
   `data-gen-cloned` 兄弟として追記されるため、焼き込み済みテンプレも再ビルド・再 bake できる
-  （`npm run bake` を2回流すと差分なし）。
+  （`npm run bake` を2回流すと差分なし）。`data-gen-insert-before` 付きの `<template>` は 1 回目と 2 回目で
+  空白（インデント）だけが変わることがあるので、`npm run bake` は差分がなくなるまで（最大 3 回）焼き直してから終わる。
 - **本番 HTML にも `<template>` が残るのは仕様**: 実ビルド（`generate:html`）の `public/` 出力にも
   `<template data-gen-*>` の原文と `data-gen-*` 属性がそのまま残る。不具合ではないので、消す処理を足さないこと。
 - **代表データ**: detail テンプレ（多数の記事が共有）は代表1件を焼き込む。既定は最新（`--pick latest`）、

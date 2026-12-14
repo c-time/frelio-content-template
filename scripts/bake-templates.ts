@@ -98,36 +98,50 @@ async function main(): Promise<void> {
 
   console.log(`Found ${dataJsons.length} data JSON files`)
 
-  const result = await bakeTemplates({
-    dataJsons,
-    templateRootPath: TEMPLATE_ROOT,
-    fileSystem: new NodeFileSystem(),
-    options,
-    selectRepresentative,
-  })
+  const bakeOnce = () =>
+    bakeTemplates({
+      dataJsons,
+      templateRootPath: TEMPLATE_ROOT,
+      fileSystem: new NodeFileSystem(),
+      options,
+      selectRepresentative,
+    })
+
+  let result = await bakeOnce()
 
   // 書き戻し / dry-run / check
   const drift: string[] = []
-  let written = 0
-  for (const output of result.outputs) {
-    const fullPath = join(TEMPLATE_ROOT, output.templatePath)
-    const baked = ensureDoctype(output.html)
-
-    if (values.check) {
+  const writtenPaths = new Set<string>()
+  if (values.check) {
+    for (const output of result.outputs) {
+      const fullPath = join(TEMPLATE_ROOT, output.templatePath)
       const current = existsSync(fullPath) ? readFileSync(fullPath, 'utf-8') : ''
-      if (current !== baked) drift.push(output.templatePath)
-      continue
+      if (current !== ensureDoctype(output.html)) drift.push(output.templatePath)
     }
-    if (values['dry-run']) continue
-
-    // テンプレートは既存ファイル。ディレクトリは作らない（パス不一致＝設定ミスを検出）
-    if (!existsSync(fullPath)) {
-      console.error(`Template not found (skipped write): ${fullPath}`)
-      continue
+  } else if (!values['dry-run']) {
+    // data-gen-insert-before 付きの template は、焼き込み 1 回目と 2 回目で空白（インデント）だけが
+    // 変わることがある（gentl は描画結果を消すときに直前の空白も消すため）。1 回の `npm run bake` で
+    // bake:check が通るように、差分がなくなるまで焼き直す（最大 3 回・issue #435）。
+    for (let pass = 0; pass < 3; pass++) {
+      let changed = 0
+      for (const output of result.outputs) {
+        const fullPath = join(TEMPLATE_ROOT, output.templatePath)
+        // テンプレートは既存ファイル。ディレクトリは作らない（パス不一致＝設定ミスを検出）
+        if (!existsSync(fullPath)) {
+          if (pass === 0) console.error(`Template not found (skipped write): ${fullPath}`)
+          continue
+        }
+        const baked = ensureDoctype(output.html)
+        if (readFileSync(fullPath, 'utf-8') === baked) continue
+        writeFileSync(fullPath, baked)
+        writtenPaths.add(output.templatePath)
+        changed++
+      }
+      if (changed === 0) break
+      result = await bakeOnce()
     }
-    writeFileSync(fullPath, baked)
-    written++
   }
+  const written = writtenPaths.size
 
   mkdirSync(dirname(REPORT_PATH), { recursive: true })
   writeFileSync(REPORT_PATH, JSON.stringify(result.report, null, 2))

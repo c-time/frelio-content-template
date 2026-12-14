@@ -25,7 +25,7 @@
                faq.lists は pagination なし。そのため一覧データは { items, totalCount } となり、
                ここでは data-gen-repeat="items" でループする（ページング時は pagedItems）。
                CMS のプレビューでも「一覧ページ」プレビューの対象になる。 -->
-          <template data-gen-scope="" data-gen-repeat="items" data-gen-repeat-name="item">
+          <template data-gen-scope="" data-gen-repeat="items" data-gen-repeat-name="item" data-gen-insert-before="">
             <li class="p-faq__item">
               <details class="c-faq">
                 <summary class="c-faq__summary">

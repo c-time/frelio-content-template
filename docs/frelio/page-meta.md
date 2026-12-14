@@ -23,6 +23,49 @@
 テンプレートから `site.title` を直接使うときはレシピに `"include": { "site": true }` を付ける。
 詳細は `docs/frelio/build-recipe.md` の「サイト設定を参照する」。
 
+## 前提: template には data-gen-insert-before を付ける
+
+gentl は `<template data-gen-scope>` をそのまま残し、描画結果を `data-gen-cloned` 付きの兄弟要素として出力する。
+出力する位置は、既定では `<template>` の直後で、`<template>` に `data-gen-insert-before=""` を付けると直前になる。
+
+LINE など一部のクローラーは、`<template>` の中の `<title>` / `<meta>` / `<h1>` も通常のタグとして読む。
+既定のままだと `<template>` の中のダミー（「記事タイトル | サイト名」など）が本物より先に現れるため、
+リンクプレビューにダミーが出ることがある。そこで、**`data-gen-scope` の `<template>` には、head・body とも
+`data-gen-insert-before=""` を付けて、本物を先に出す。**
+
+```html
+<!-- 描画前 -->
+<template data-gen-scope="" data-gen-insert-before="">
+  <title data-gen-text="pageTitle">記事タイトル | サイト名</title>
+</template>
+
+<!-- 描画後: 本物が template より前に出る -->
+<title data-gen-cloned="">本物の記事タイトル | 本物のサイト名</title>
+<template data-gen-scope="" data-gen-insert-before="">
+  <title data-gen-text="pageTitle">記事タイトル | サイト名</title>
+</template>
+```
+
+- 繰り返し（`data-gen-repeat`）でも並び順は変わらない。1 件目から順に `<template>` の前に並ぶ。
+- 入れ子の `<template>` は描画のあとに取り除かれるので、付けても付けなくても出力は同じになる。
+  規則をそろえるため、雛形では入れ子にも付けている。
+- `data-gen-include` の `<template>` は中身が空でダミーを持たないので付けない（CMS の共通パーツ編集は、
+  描画結果が include の直後にある前提で動く）。
+- `npm run validate:templates` は、`data-gen-insert-before` の無い `data-gen-scope` の `<template>` を WARN にする。
+
+### 並び順に依存する CSS への影響
+
+`data-gen-insert-before` を付けると、描画結果が先に並び、`<template>` はその後ろに来る。繰り返しの親要素
+（`<ul>` など）では、最後の子が `<template>` になる。`<template>` は表示されないが、セレクタでは 1 個の子として数えられる。
+
+- `:last-child` / `:nth-last-child()` / `:only-child` は、最後の描画結果に当たらなくなる。
+  `:last-of-type` か、`:nth-last-child(1 of .p-xxx__item)` のようにクラスで絞って書く。
+- `:first-child` / `:nth-child()` は、`<template>` が先頭に無くなるので、描画結果を 1 番目から数えられる
+  （`data-gen-insert-before` が無い場合は `<template>` が 1 番目になり、1 つずれる）。
+- 隣接セレクタ（`+` / `~`）は、`<template>` をはさむと当たらない場合がある。
+- 既存のサイトでテンプレートに `data-gen-insert-before` を足すときは、このような CSS が無いかを確認してから足す。
+  雛形の CSS には並び順に依存するセレクタは無い。
+
 ## 記事詳細（detail）
 
 レシピ:
@@ -45,7 +88,7 @@
 テンプレート（`<head>` 内）:
 
 ```html
-<template data-gen-scope="">
+<template data-gen-scope="" data-gen-insert-before="">
   <title data-gen-text="pageTitle">記事タイトル | サイト名</title>
   <link rel="canonical" data-gen-if="site.url" data-gen-attrs="href:canonicalUrl" href="https://example.com/news/slug/">
   <meta property="og:type" content="article">
@@ -54,11 +97,11 @@
   <meta property="og:site_name" data-gen-if="site.title" data-gen-attrs="content:site.title" content="サイト名">
   <meta name="twitter:card" content="summary_large_image">
 </template>
-<template data-gen-scope="" data-gen-if="metaDescription">
+<template data-gen-scope="" data-gen-if="metaDescription" data-gen-insert-before="">
   <meta name="description" data-gen-attrs="content:metaDescription" content="記事の概要">
   <meta property="og:description" data-gen-attrs="content:metaDescription" content="記事の概要">
 </template>
-<template data-gen-scope="" data-gen-if="eyecatch">
+<template data-gen-scope="" data-gen-if="eyecatch" data-gen-insert-before="">
   <meta property="og:image" data-gen-if="site.url" data-gen-attrs="content:ogImage" content="https://example.com/storage/eyecatch.webp">
 </template>
 ```
@@ -76,6 +119,7 @@
 - **`data-gen-if` の `<template>` は入れ子にせず `<head>` 直下に並べる**（`<template data-gen-scope>` の直下に置いた
   `<template>` は描画されない）。
 - 元の `<template>` 内の `content` / `href` は、素のブラウザで開いたときのダミー。実際の値は描画時に差し替わる。
+  ダミーもクローラーに読まれうるので、実在のサイト名などは書かず「サイト名」「記事タイトル」のような仮の文言にする。
 
 ## 固定ページ（static）
 
@@ -97,7 +141,7 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="会社概要 | サイト名">
 <meta property="og:description" content="会社概要のページです。">
-<template data-gen-scope="">
+<template data-gen-scope="" data-gen-insert-before="">
   <link rel="canonical" data-gen-if="site.url" data-gen-attrs="href:canonicalUrl" href="https://example.com/about/">
   <meta property="og:url" data-gen-if="site.url" data-gen-attrs="content:canonicalUrl" content="https://example.com/about/">
   <meta property="og:site_name" data-gen-if="site.title" data-gen-attrs="content:site.title" content="サイト名">
@@ -106,7 +150,7 @@
 
 固定ページの `<title>` もサイト名を config から取りたい場合は、customField
 `{ "field": "pageTitle", "source": "会社概要 | {$site.title}", "type": "string" }` を足して
-`<template data-gen-scope=""><title data-gen-text="pageTitle">…</title></template>` にする。
+`<template data-gen-scope="" data-gen-insert-before=""><title data-gen-text="pageTitle">…</title></template>` にする。
 
 ## 一覧ページ（list）
 
@@ -115,9 +159,20 @@
 一覧レシピの `customFields` は**各アイテムに**適用されるもので、ページ全体の値（canonical 用の絶対 URL）は作れない。
 一覧ページの canonical / og:url が必要なら、当面は本番 URL を静的に書く。
 
+## 雛形のサイト名「Frelio Demo」を書き換える
+
+雛形の静的な `<title>` / `description` / `og:*`（`index.html`・`about/index.html`・`news/index.html`・`faq/index.html`・
+`contact/index.html`・`404.html`）には、仮のサイト名「Frelio Demo」が入っている。`frelio-cli init` はテンプレートの
+HTML を書き換えないので、サイト名や説明文は手で書き換える。書き換え忘れは `npm run validate:templates` が WARN で知らせる
+（`admin/config.json` の `siteTitle` が「Frelio Demo」のときは出さない）。
+ヘッダーのロゴ・フッターの著作権表示（`_parts/header.htm`・`_parts/footer.htm`）やトップの見出しにも「Frelio Demo」があるので、
+同じく書き換える（こちらは WARN の対象外）。
+
 ## 確認のしかた
 
 - `npm run generate:full` → `npm run generate:html`（またはプレビュー）で出力 HTML の `<head>` を確認する。
 - `admin/config.json` の `productionUrl` が空のあいだは canonical / og:url / og:image が出力されない（`frelio-cli init` の既定は空）。
   `siteTitle` が空だと og:site_name が出ず、記事の `<title>` が `記事タイトル | ` になる。どちらも公開前に「基本設定」で設定する。
 - サイト名・本番 URL を変えたら全ページへ反映するためフルリビルド（`npm run generate:full`）する。
+- 出力 HTML で、本物の `<title>` / `<meta>`（`data-gen-cloned` 付き）が `<template>` より前にあることを確かめる。
+  後ろにある場合は `data-gen-insert-before` の付け忘れ（`npm run validate:templates` でも見つかる）。
