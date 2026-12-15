@@ -11,7 +11,8 @@
  *     "exclude": ["legacy/scripts/index", "old/"],
  *     "extra": { "lp/app": "lp/src/main.ts" }
  *   },
- *   "staticDirs": ["images", "js"]
+ *   "staticDirs": ["images", "js"],
+ *   "production": { "emptyTemplateContent": false }
  * }
  * ```
  *
@@ -22,6 +23,9 @@
  * - `entries.exclude`: 自動検出から外すエントリ名（`/` で終わる値は前方一致）。
  * - `entries.extra`: 追加するエントリ（エントリ名 → テンプレート相対のファイルパス）。
  * - `staticDirs`: ビルドせず public/ へそのままコピーするディレクトリ名（既定 `["images"]`。指定すると置き換え）。
+ * - `production.emptyTemplateContent`: 本番デプロイの直前に、HTML に残る gentl テンプレート
+ *   （`<template data-gen-scope>`）の中身を空にするか（既定 true。`scripts/empty-template-content.ts` が読む）。
+ *   サイトの JS が実行時に template の中身を読む場合だけ false にする。
  *
  * 単体で実行すると設定を検証し、解決したエントリとコピー対象を表示する:
  *   npx tsx scripts/lib/build-config.ts
@@ -51,6 +55,10 @@ export type BuildConfig = {
     extra: Record<string, string>
   }
   staticDirs: string[]
+  production: {
+    /** 本番デプロイの直前に data-gen-scope の template の中身を空にするか（issue #438） */
+    emptyTemplateContent: boolean
+  }
 }
 
 /** frelio.build.json の内容が不正 */
@@ -62,7 +70,11 @@ export class BuildConfigError extends Error {
 }
 
 export function defaultBuildConfig(): BuildConfig {
-  return { entries: { exclude: [], extra: {} }, staticDirs: [...DEFAULT_STATIC_DIRS] }
+  return {
+    entries: { exclude: [], extra: {} },
+    staticDirs: [...DEFAULT_STATIC_DIRS],
+    production: { emptyTemplateContent: true },
+  }
 }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -111,7 +123,7 @@ function checkEntryName(name: string, where: string): void {
 export function parseBuildConfig(raw: unknown, source = BUILD_CONFIG_FILE): BuildConfig {
   const config = defaultBuildConfig()
   if (!isPlainObject(raw)) throw new BuildConfigError(`${source} はオブジェクト（{ ... }）にしてください`)
-  checkKeys(raw, ['entries', 'staticDirs'], source)
+  checkKeys(raw, ['entries', 'staticDirs', 'production'], source)
 
   if (raw.entries !== undefined) {
     if (!isPlainObject(raw.entries)) {
@@ -153,6 +165,22 @@ export function parseBuildConfig(raw: unknown, source = BUILD_CONFIG_FILE): Buil
       }
     }
     config.staticDirs = [...new Set(dirs)]
+  }
+
+  if (raw.production !== undefined) {
+    if (!isPlainObject(raw.production)) {
+      throw new BuildConfigError(`${source} の "production" はオブジェクトにしてください`)
+    }
+    checkKeys(raw.production, ['emptyTemplateContent'], `${source} の "production"`)
+    const empty = raw.production.emptyTemplateContent
+    if (empty !== undefined) {
+      if (typeof empty !== 'boolean') {
+        throw new BuildConfigError(
+          `${source} の "production.emptyTemplateContent" は true か false にしてください`,
+        )
+      }
+      config.production.emptyTemplateContent = empty
+    }
   }
   return config
 }
@@ -278,6 +306,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       console.log(`  ${name}  ← ${file.slice(projectRoot.length + 1).split('\\').join('/')}`)
     }
     console.log(`そのままコピーするディレクトリ名: ${config.staticDirs.join(', ') || '（なし）'}`)
+    console.log(
+      `本番の HTML で template の中身を空にする: ${config.production.emptyTemplateContent ? 'する（既定）' : 'しない'}`,
+    )
     for (const w of warnings) console.warn(`警告: ${w}`)
   } catch (e) {
     console.error(`エラー: ${(e as Error).message}`)

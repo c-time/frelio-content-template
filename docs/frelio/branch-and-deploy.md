@@ -98,7 +98,7 @@ CI のビルドは前回の出力を復元し、`frelio-data/site/data/_dependen
 - 生成レポート（`frelio-data/site/data/report.json`。CI ログの Summary にも出る）の `Skipped` や理由別件数から、
   作り直すべき出力が作り直されていないと分かった
 
-## 本番向けの自動生成（sitemap.xml / robots.txt）とプレビューの noindex
+## 本番向けの自動生成（sitemap.xml / robots.txt / template の中身）とプレビューの noindex
 
 本番デプロイ（`promote-production.yml` と、直接デプロイ／予約反映の `_deploy.yml`）が、デプロイ直前に
 `npm run generate:sitemap` を実行して `public/sitemap.xml` を作る。**staging プレビューには出さない**
@@ -125,6 +125,12 @@ CI のビルドは前回の出力を復元し、`frelio-data/site/data/_dependen
 - **サイト側で上書きする場所**: `frelio-data/site/templates/robots.txt`（テンプレートの配置＝出力 URL の流儀）。
   このファイルがあれば生成せず、そのまま `public/robots.txt` として本番に出す（`Sitemap:` 行も自分で書く）。
 - staging プレビューには robots.txt を置かない。
+
+**template の中身**: 本番デプロイは、デプロイの直前（sitemap.xml・robots.txt の後）に
+`scripts/empty-template-content.ts` を実行し、`public/` の HTML に残る `<template data-gen-scope>` の中身を空にする
+（タグと属性は残す。LINE などのクローラーがダミーの title・meta・見出しを読まないようにするため）。
+staging プレビュー・artifact・差分ビルドのキャッシュには中身が残る。止め方（`frelio.build.json` の
+`production.emptyTemplateContent`）と詳細は `docs/frelio/template-bake.md`。
 
 **プレビューの noindex**: staging / `staging-*` のプレビュー（`*.workers.dev`）は `X-Robots-Tag: noindex` を返し、
 検索エンジンに載らない。

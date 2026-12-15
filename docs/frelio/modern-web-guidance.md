@@ -77,11 +77,13 @@ gentl は `data-gen-scope` を持つ `<template>` と `data-gen-*` 属性だけ�
 （宣言的 Shadow DOM の `<template shadowrootmode>` を含む）・`data-*` 属性・`popover` 等の属性はそのまま出力される。
 MWG の書き方で gentl の記法を変える必要はない。次の 3 点だけ注意する。
 
-1. **兄弟を数える CSS**: 公開 HTML には `<template data-gen-scope>` のソースが残り、描画結果はその直前に兄弟として並ぶ
+1. **兄弟を数える CSS**: 公開 HTML には `<template data-gen-scope>` のタグが残り、描画結果はその直前に兄弟として並ぶ
    （`<template>` に `data-gen-insert-before` を付けるため。付けないと直後。`docs/frelio/page-meta.md`）。
+   本番では template の中身だけが空になり、タグは残る（`docs/frelio/template-bake.md`）。
    `:last-child`・`:nth-last-child()`・隣接セレクタ `+` / `~`・`sibling-count()` / `sibling-index()` はこの `<template>` も
    1 個と数える。`:last-of-type`・`:nth-last-child(1 of .c-xxx__item)` のように対象を絞るか、繰り返しを専用の親要素で包む。
 2. **JS で `<template>` を取得するとき**: `document.querySelector('template')` のような広い指定は gentl のソースを拾う。
-   実行時に複製する `<template>` には `id` を付けて特定する。
+   実行時に複製する `<template>` には `data-gen-scope` を付けずに `id` を付けて特定する。gentl の `<template>` の中身は
+   本番では空になるので、JS から読まない（読む必要があるときのオプトアウトは `docs/frelio/template-bake.md`）。
 3. **ページの `<h1>`**: 各ページのテンプレートに 1 つ置く。`_parts/header.htm` には `<h1>` を置かない
    （全ページで重複する）。モーダル（`<dialog>`）内の見出しの扱いは MWG のガイドに従う。

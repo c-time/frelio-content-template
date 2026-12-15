@@ -127,6 +127,25 @@ jobs:
           [ -x node_modules/.bin/tsx ] || npm ci
           SITE_BASE_URL="$(jq -r '.productionUrl // ""' admin/config.json 2>/dev/null || true)" npm run generate:robots
 
+      # 本番向けのみ: HTML に残る gentl テンプレート（<template data-gen-scope>）の中身を空にする（issue #438）。
+      # LINE など template の中のダミーの title・meta・見出しを読むクローラーへの対策。タグと属性は残す。
+      # staging プレビュー・個人プレビュー・artifact・差分ビルドのキャッシュは中身のある HTML のままにするため、
+      # 本番デプロイの直前にだけ実行する。frelio.build.json の production.emptyTemplateContent が false なら何もしない。
+      # スクリプトが無い（frelio update でスクリプトを上げていない既存サイト）ときはスキップする。
+      # 失敗してもデプロイは止めない（template の中身が残ったまま公開される＝従来どおり）。
+      - name: Empty gentl template content (production only)
+        continue-on-error: true
+        run: |
+          if [ ! -f scripts/empty-template-content.ts ] || [ ! -f scripts/lib/empty-template-content.ts ]; then
+            echo "::notice::scripts/empty-template-content.ts が無いため、template の中身を空にする処理をスキップします"
+            exit 0
+          fi
+          [ -x node_modules/.bin/tsx ] || npm ci
+          if ! npx tsx scripts/empty-template-content.ts; then
+            echo "::warning::template の中身を空にできませんでした。中身が残ったまま本番にデプロイします"
+            exit 1
+          fi
+
       - name: Deploy to production
         uses: cloudflare/wrangler-action@v4
         with:

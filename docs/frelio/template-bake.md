@@ -22,13 +22,58 @@ npm run bake:check   # 冪等性検証（CI 用・焼き込みが最新でなけ
   `data-gen-cloned` 兄弟として追記されるため、焼き込み済みテンプレも再ビルド・再 bake できる
   （`npm run bake` を2回流すと差分なし）。`data-gen-insert-before` 付きの `<template>` は 1 回目と 2 回目で
   空白（インデント）だけが変わることがあるので、`npm run bake` は差分がなくなるまで（最大 3 回）焼き直してから終わる。
-- **本番 HTML にも `<template>` が残るのは仕様**: 実ビルド（`generate:html`）の `public/` 出力にも
-  `<template data-gen-*>` の原文と `data-gen-*` 属性がそのまま残る。不具合ではないので、消す処理を足さないこと。
+- **生成した HTML にも `<template>` が残るのは仕様**: 実ビルド（`generate:html`）の `public/` 出力にも
+  `<template data-gen-*>` の原文と `data-gen-*` 属性がそのまま残る。不具合ではないので、gentl やテンプレート側で
+  消す処理を足さないこと。本番に出す HTML だけは、デプロイの直前に template の**中身**を空にする（次の節）。
 - **代表データ**: detail テンプレ（多数の記事が共有）は代表1件を焼き込む。既定は最新（`--pick latest`）、
   `--pick first` で先頭に切替可。実ビルド（`generate:html`）は各記事分を正しく生成するので影響しない。
 - **アセット**: 焼き込みテンプレは `/styles/...`・`/scripts/...` を絶対パスで参照するため、file:// 直開きでは
   CSS/JS は読み込まれない（構造＋クローム＋実データは見える・無スタイル）。スタイル込みの確認は `npm run dev`
   のライブプレビューを使う。
+
+## 本番の HTML では template の中身を空にする
+
+LINE など一部のクローラーは、`<template>` の中の `<title>` / `<meta>` / `<h1>` も通常のタグとして読む。
+`data-gen-insert-before`（`docs/frelio/page-meta.md`）で本物を先に出していても、template の中のダミーは
+クローラーから見え続ける。そこで、**本番にデプロイする HTML だけ**、`data-gen-scope` の `<template>` の中身を空にする。
+
+```html
+<!-- staging プレビュー・bake・npm run dev（中身が残る） -->
+<title data-gen-cloned="">本物の記事タイトル | サイト名</title>
+<template data-gen-scope="" data-gen-insert-before="">
+  <title data-gen-text="pageTitle">記事タイトル | サイト名</title>
+</template>
+
+<!-- 本番（タグと属性は残り、中身だけが空になる） -->
+<title data-gen-cloned="">本物の記事タイトル | サイト名</title>
+<template data-gen-scope="" data-gen-insert-before=""></template>
+```
+
+- 本番デプロイ（`promote-production.yml`、直接デプロイ／予約反映の `_deploy.yml`、`rollback-production.yml`）が、
+  デプロイの直前に `scripts/empty-template-content.ts` を実行する。手元では `npm run empty-templates:dry-run` で
+  件数だけ確かめられる（`npm run empty-templates` は `public/` を書き換えるので、ローカルで試した後は
+  `npm run generate:html` で作り直す）。
+- **中身が残るもの**: staging プレビュー・個人プレビュー（`staging-*`）・本番昇格用の artifact・差分ビルドのキャッシュ・
+  bake（テンプレート自身）・`npm run dev`・管理画面のビジュアルエディタと記事プレビュー（どちらもリポジトリの
+  テンプレートを読む）。staging で確認した内容と本番の違いは、template の中身の有無だけになる。
+- **変わらないもの**: `<template>` のタグは残るので、`:last-child`・`:nth-child()` など並び順に依存する CSS の
+  効き方は staging と本番で同じ。描画結果（`data-gen-cloned`）と template の外の HTML は 1 バイトも変えない。
+- **対象**: `data-gen-scope` 属性を持つ `<template>`。中にある入れ子の `<template>` も一緒に消える。
+  `data-gen-scope` の無い `<template>`（サイトの JS が使う `<template id="...">`・宣言的 Shadow DOM など）は中身も含めて変えない。
+- **本番の HTML は bake や再生成の元にできない**: 本番の HTML には template の中身が無いため、そこからテンプレートを
+  作り直したり焼き込み直したりはできない。元にするのはリポジトリのテンプレート（`frelio-data/site/templates/`）。
+- **止める（オプトアウト）**: サイトの JS が実行時に gentl の template の中身を読んでいる場合（`template.content` を
+  複製して描画し直す等）は、本番で動かなくなる。そのサイトだけ、サイト直下の `frelio.build.json` に次を書く。
+
+  ```json
+  { "production": { "emptyTemplateContent": false } }
+  ```
+
+  既定は空にする（`true`）。JS で複製する `<template>` には `data-gen-scope` を付けず `id` で取得するのが本来の書き方
+  （`docs/frelio/modern-web-guidance.md`）で、その場合はオプトアウトは要らない。
+- 閉じていない `<template>` がある HTML は、末尾まで消してしまわないよう変更せずに警告だけ出す（Actions の警告に出る）。
+  スクリプトが無いサイト（`frelio update` でスクリプトを上げていない）や、処理に失敗したときは、
+  中身が残ったまま本番にデプロイされる（従来どおり）。
 
 ## 管理画面のビジュアルエディタと bake
 

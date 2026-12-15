@@ -41,10 +41,12 @@ jobs:
           node-version: 24.22.1
           cache: 'npm'
 
-      # 前回の staging ビルド状態を復元（差分ビルド用、全生成時はスキップ）
+      # 前回の staging ビルド状態を復元（差分ビルド用、全生成時はスキップ）。
+      # 保存はジョブの終わりではなく、下の「Save SSG cache」で環境ごとの変更を加える前に行う（issue #438）。
       - name: Restore SSG cache
+        id: ssg-cache
         if: inputs.full_rebuild != 'true'
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: |
             frelio-data/site/data/data-json
@@ -142,6 +144,21 @@ jobs:
             echo "::error::機械チェックが失敗したためデプロイを止めます:${FAILED}（警告にとどめるには admin/config.json の buildChecks を外すか \"warn\" に）"
             exit 1
           fi
+
+      # 差分ビルド用のキャッシュを、ここ（ビルドと検査の直後）で保存する（issue #438）。
+      # この後のステップは public/ に環境ごとの変更を加える（プレビュー専用の _headers、本番専用の
+      # sitemap.xml・robots.txt・template の中身を空にする処理）。以前のように actions/cache がジョブの
+      # 終わりに保存すると、中身を空にした HTML が次の staging の差分ビルド（build-staging.yml も同じキーを
+      # 使う）に戻り、再生成されないページはプレビューでも template が空になってしまう。
+      # 保存する条件は以前の actions/cache と同じ（全生成時は保存しない・同じキーが既にあれば保存しない）。
+      - name: Save SSG cache (before per-environment changes)
+        if: inputs.full_rebuild != 'true' && steps.ssg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            frelio-data/site/data/data-json
+            public
+          key: ssg-cache-staging-${{ github.sha }}
 
       # Step 3: artifact アップロード（本番昇格の高速化用・必須依存ではない）
       # このジョブは同じ public/ をそのまま本番デプロイしており、artifact を後続ステップから参照しない。
@@ -254,6 +271,25 @@ jobs:
           fi
           [ -x node_modules/.bin/tsx ] || npm ci
           SITE_BASE_URL="$(jq -r '.productionUrl // ""' admin/config.json 2>/dev/null || true)" npm run generate:robots
+
+      # 本番向けのみ: HTML に残る gentl テンプレート（<template data-gen-scope>）の中身を空にする（issue #438）。
+      # LINE など template の中のダミーの title・meta・見出しを読むクローラーへの対策。タグと属性は残す。
+      # staging プレビュー・個人プレビュー・artifact・差分ビルドのキャッシュは中身のある HTML のままにするため、
+      # 本番デプロイの直前にだけ実行する。frelio.build.json の production.emptyTemplateContent が false なら何もしない。
+      # スクリプトが無い（frelio update でスクリプトを上げていない既存サイト）ときはスキップする。
+      # 失敗してもデプロイは止めない（template の中身が残ったまま公開される＝従来どおり）。
+      - name: Empty gentl template content (production only)
+        continue-on-error: true
+        run: |
+          if [ ! -f scripts/empty-template-content.ts ] || [ ! -f scripts/lib/empty-template-content.ts ]; then
+            echo "::notice::scripts/empty-template-content.ts が無いため、template の中身を空にする処理をスキップします"
+            exit 0
+          fi
+          [ -x node_modules/.bin/tsx ] || npm ci
+          if ! npx tsx scripts/empty-template-content.ts; then
+            echo "::warning::template の中身を空にできませんでした。中身が残ったまま本番にデプロイします"
+            exit 1
+          fi
 
       # Step 6: Cloudflare Workers 本番デプロイ（Issue #184: Static Assets）
       - name: Deploy to production

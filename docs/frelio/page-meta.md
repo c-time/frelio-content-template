@@ -52,6 +52,9 @@ LINE など一部のクローラーは、`<template>` の中の `<title>` / `<me
 - `data-gen-include` の `<template>` は中身が空でダミーを持たないので付けない（CMS の共通パーツ編集は、
   描画結果が include の直後にある前提で動く）。
 - `npm run validate:templates` は、`data-gen-insert-before` の無い `data-gen-scope` の `<template>` を WARN にする。
+- 本番にデプロイする HTML では、`data-gen-scope` の `<template>` の中身が空になる（タグと属性は残る）。
+  staging プレビューには中身が残る。並び順は変わらないので、次の節の CSS の注意は本番でも同じ
+  （詳細は `docs/frelio/template-bake.md` の「本番の HTML では template の中身を空にする」）。
 
 ### 並び順に依存する CSS への影響
 
@@ -176,3 +179,4 @@ HTML を書き換えないので、サイト名や説明文は手で書き換え
 - サイト名・本番 URL を変えたら全ページへ反映するためフルリビルド（`npm run generate:full`）する。
 - 出力 HTML で、本物の `<title>` / `<meta>`（`data-gen-cloned` 付き）が `<template>` より前にあることを確かめる。
   後ろにある場合は `data-gen-insert-before` の付け忘れ（`npm run validate:templates` でも見つかる）。
+  本番の HTML では `<template>` の中身は空になっている（ダミーの title・meta が残っていないかは本番の HTML で確かめる）。

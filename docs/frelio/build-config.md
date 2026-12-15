@@ -50,6 +50,7 @@
 | `entries.exclude` | 自動で拾ったエントリから外すエントリ名。`/` で終わる値は前方一致（`"old/"` は `old/` 配下すべて） | `[]` |
 | `entries.extra` | 追加するエントリ。`"エントリ名": "テンプレート相対のファイルパス"`。出力は `public/<エントリ名>.js` | `{}` |
 | `staticDirs` | ビルドせず `public/` の同じ位置へそのままコピーするディレクトリ名（パスではなく名前）。**指定すると既定を置き換える**ので `images` も書く | `["images"]` |
+| `production.emptyTemplateContent` | 本番デプロイの直前に、HTML に残る `<template data-gen-scope>` の中身を空にするか。サイトの JS が実行時に gentl の template の中身を読む場合だけ `false` にする（`docs/frelio/template-bake.md`） | `true` |
 
 - エントリ名はテンプレート相対パスから拡張子を除いたもの（例 `about/scripts/index`）。
 - `extra` の名前が自動で拾うエントリと重なるとエラー。置き換えたいときは同じ名前を `exclude` にも入れる。
@@ -82,6 +83,11 @@
 
 すべて `exclude` した・`staticDirs` に `scripts` を入れた等でエントリが 0 件になっても、`npm run build` は成功する
 （コピーは行い、バンドルは省略。`public/` には何も足さない）。
+
+`production` は `scripts/empty-template-content.ts` が読む（本番デプロイの直前に実行される。`npm run build` は読まない）。
+`production` キーは、このキーを知っている `scripts/lib/build-config.ts`（issue #438 以降）で使う。旧版の
+`build-config.ts` は未知のキーとしてエラーにする（`npm run build` も止まる）ので、書く前に `npx tsx scripts/lib/build-config.ts`
+で通ることを確かめる。
 
 ## 既存サイト（update で一部だけ上がった場合）
 

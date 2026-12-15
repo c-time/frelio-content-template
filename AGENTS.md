@@ -31,7 +31,7 @@ CMS 管理画面・デプロイ関連（`admin/`（SPA）, `admin-worker/`（バ
 |---|---|
 | `staging` / `main` を手動で進める・プレビュー URL を知りたい・Dependabot・差分ビルドで更新されない（全て再ビルド）・本番のロールバック（後の main の進め方） | `docs/frelio/branch-and-deploy.md` |
 | sitemap.xml / robots.txt の自動生成・robots.txt の上書き・プレビューの noindex・CI の機械チェック（validate / bake:check） | `docs/frelio/branch-and-deploy.md` |
-| `_parts/*.htm` を変えた・file:// でテンプレを確認したい（bake） | `docs/frelio/template-bake.md` |
+| `_parts/*.htm` を変えた・file:// でテンプレを確認したい（bake）・本番で template の中身が空になる理由と止め方 | `docs/frelio/template-bake.md` |
 | ページ（JS/CSS エントリ）を足す・JS をビルドせずそのまま公開する・`frelio.build.json` | `docs/frelio/build-config.md` |
 | `build-data-recipe.json` を触る（outputPath・ページネーション・前後ナビ・customField） | `docs/frelio/build-recipe.md` |
 | `data-gen-if` / `data-gen-repeat` の判定・0 件や未入力の配列の扱い・処理順 | `docs/frelio/gentl-if-and-repeat.md` |
@@ -68,6 +68,7 @@ CMS 管理画面・デプロイ関連（`admin/`（SPA）, `admin-worker/`（バ
 - `data-gen-scope` の `<template>`（head・body とも。`data-gen-include` は除く）には **`data-gen-insert-before=""` を付ける**。
   付け忘れると、LINE などのクローラーが `<template>` の中のダミー（title・og:*・h1）を本物より先に拾う。
   付けると描画結果が `<template>` の前に並ぶ（繰り返しでは `<template>` が親の最後の子になる）ので、`:last-child`・`:nth-child()` などの CSS はそれを前提に書く（詳細は `docs/frelio/page-meta.md`）。
+- 本番にデプロイする HTML では `data-gen-scope` の `<template>` の**中身が空になる**（タグは残る。staging には残る）。サイトの JS で gentl の `<template>` の中身を読まない・本番の HTML を bake や作り直しの元にしない（止め方と詳細は `docs/frelio/template-bake.md`）。
 - title / description / og:* の「Frelio Demo」は雛形の仮の値（init では置き換わらない）。公開前にサイトの名前・説明に書き換える。
 - 未入力がありうる配列の `data-gen-repeat` は、その `<template>` 自身に `data-gen-if` を付ける（付けないと配列でないとき警告が出る。未定義・`null`・空配列は `data-gen-if` で偽）→ `docs/frelio/gentl-if-and-repeat.md`
 - `_parts/*.htm`（head/header/footer）を変更したら **`npm run bake`** で全ページへ伝播させる。file:// で
@@ -189,6 +190,7 @@ npm run validate:templates # テンプレートの検証（html フィールド�
 npm run validate           # スキーマ + 画像参照 + テンプレート束縛の検証（validate:schema + :content + :templates）
 npm run check              # 総合チェック（generate → bake 鮮度検証 → validate）
 npm run generate:sitemap   # sitemap.xml 生成
+npm run empty-templates:dry-run # 本番デプロイ直前の処理（template の中身を空にする）の件数確認。書き換える empty-templates は CI が本番でだけ実行する
 npm run generate:dep-map   # 依存マップ生成
 npm run watch:content      # コンテンツ変更監視（インデックス自動更新）
 npm run rebuild:indexes    # インデックス一括再構築
@@ -213,6 +215,7 @@ npx @c-time/frelio-cli set-domain   # 公開後の URL/ドメイン変更（conf
 3. data-json → HTML           (npm run generate:html)
 4. SCSS/TS → CSS/JS           (npm run build)
 5. sitemap.xml 生成           (npm run generate:sitemap)
+6. template の中身を空にする  (本番デプロイのみ。scripts/empty-template-content.ts)
 ```
 
 ## テンプレート構造（= URL 構造）
@@ -324,7 +327,7 @@ UI・フォーム・レイアウトを新規に書く前に `docs/frelio/modern-
 
 - テンプレートエンジン: gentl（`data-gen-*` 属性ベース）
 - テンプレートは valid HTML。共通クローム（head/header/footer）は `_parts/*.htm` を `data-gen-include` で取り込む（静的フォールバックは併記しない＝二重描画を防ぐ）。
-- **動的コンテンツ（`data-gen-text`/`data-gen-html`/`data-gen-attrs` 等）は必ず `<template data-gen-scope>`（または `data-gen-repeat`/`data-gen-if`/`data-gen-include`）の内側に置く。** gentl はトップレベル（scope 外）の `data-gen-*` を描画しない。描画結果は `data-gen-cloned` 兄弟として追記され、`<template>` ソースは保持される（不可視・再ビルド/再 bake 可能）。
+- **動的コンテンツ（`data-gen-text`/`data-gen-html`/`data-gen-attrs` 等）は必ず `<template data-gen-scope>`（または `data-gen-repeat`/`data-gen-if`/`data-gen-include`）の内側に置く。** gentl はトップレベル（scope 外）の `data-gen-*` を描画しない。描画結果は `data-gen-cloned` 兄弟として追記され、`<template>` ソースは保持される（不可視・再ビルド/再 bake 可能。本番にデプロイする HTML だけは中身が空になる）。
 - **`data-gen-scope` の `<template>` には `data-gen-insert-before=""` を付ける**（`data-gen-include` の `<template>` は除く）。描画結果が `<template>` の直前に出る（付けないと直後）。LINE などのクローラーは `<template>` の中のダミーも通常のタグとして読むため、本物を先に置く。並び順に依存する CSS への影響と詳細は `docs/frelio/page-meta.md`（`npm run validate:templates` が付け忘れを WARN にする）。
 - **要素の中身を出すときは、フィールドの型で `data-gen-text` と `data-gen-html` を使い分ける。** 取り違えると描画が壊れる（`npm run validate:templates` で機械検出できる）:
 
