@@ -21,6 +21,7 @@
 CMS 管理画面側:
 - 「基本設定」→「お問い合わせ API URL（contactApiUrl）」に Worker URL を設定すると、受信箱（`/inbox`）・未読バッジ・プッシュ通知が有効になる。管理者は受信箱で「通知を有効にする」を押して購読する（iOS は「ホーム画面に追加」後・16.4+ のみ）。
 - 受信箱（受信した個人情報データ）は**専用権限** `canViewSubmissions`（閲覧）/ `canEditSubmissions`（削除）でゲートし、`/users` の権限管理で付与する（既定は owner/admin のみ）。worker 側でも `users.json` を読んでサーバ強制するため、権限を付与した `users.json` を `develop` ブランチへ反映しないと owner 以外はアクセスできない。
+  - **権限が効く範囲**: `users.json` はこのリポジトリにあるため、リポジトリに書き込める人は自分に権限を付けられる（変更は Git の履歴に残る）。受信内容を見せたくない人には、リポジトリの書き込み権限を渡さない。
 - **フォーム受信設定**（自動メール・Webhook・プッシュ通知の設定）は受信データとは別物の**専用権限** `canViewFormSettings`（閲覧）/ `canEditFormSettings`（編集）でゲートする。ダッシュボードの「開発」→「フォーム受信設定」から各設定へ遷移。設定変更は送信内容の送り先を作る操作のため、worker 側でもこの権限をサーバ強制する。
 - **自動メール送信（任意）**: 送信時に条件一致したルールのメールを自前のメール送信サーバー（SMTP）・Gmail API・Cloudflare Email Sending のいずれかで送る（送信アカウントは CMS の「送信設定」で登録）。問い合わせ主への自動返信・担当者通知に使う。設定（複数ルール・発火条件・件名/本文テンプレート）は `frelio-data/admin/structure/mail-settings.json` が正本で、`/mail-settings` 画面が GitHub へ直接コミットして編集する。SMTP 接続情報は worker の vars / secret に設定する（`workers/contact/README.md`）。
   - **宛先を絞る（推奨）**: メールルールはリポジトリの書き込み権限で編集できるため、固定アドレス宛てに使える宛先を worker の `MAIL_ALLOWED_RECIPIENTS`（`workers/contact/wrangler.toml` の `[vars]`。例 `"example.com"`）で自社ドメインに絞っておく。許可されていない宛先には送られず、送信ログに理由が残る。未設定なら制限なし。変更後は worker を再デプロイする（`workers/contact/README.md`）。
