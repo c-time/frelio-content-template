@@ -34,13 +34,34 @@ type Options = {
  * リクエストパスから data-json ファイルの候補（DATA_JSON_ROOT 相対）を返す。
  * file 式（news/foo.html）・ディレクトリ式（news/foo/）の両方に対応する。
  */
-function resolveDataJsonCandidates(pathname: string): string[] {
+export function resolveDataJsonCandidates(pathname: string): string[] {
   if (pathname === '/' || pathname === '/index.html') return ['index.json']
   const rel = pathname.replace(/^\/+/, '')
   if (pathname.endsWith('/')) return [rel + 'index.json']
   if (rel.endsWith('.html')) return [rel.replace(/\.html$/, '.json')]
   // 拡張子なし: file 式とディレクトリ式の両方を試す
   return [rel + '.json', rel + '/index.json']
+}
+
+/**
+ * リクエストの URL から、data-json を探すためのパスを取り出す（クエリと # を除き、パーセントエンコードを戻す）。
+ *
+ * ブラウザは日本語などの URL を `/news/%E3%81%8A...` の形で送るが、data-json のファイル名は
+ * エンコードされていない（`news/お知らせ.json`）。戻さないとファイルが見つからず、Vite が
+ * トップページを返してしまう（issue #450）。
+ * 不正なエンコード・`..` を含むパス（data-json の外を指す）・NUL は null（このプラグインでは扱わない）。
+ */
+export function decodeRequestPath(url: string): string | null {
+  const raw = url.split('?')[0].split('#')[0]
+  let pathname: string
+  try {
+    pathname = decodeURIComponent(raw)
+  } catch {
+    return null
+  }
+  if (pathname.includes('\0') || pathname.includes('\\')) return null
+  if (pathname.split('/').includes('..')) return null
+  return pathname
 }
 
 /** dev 用に生成 HTML のアセット参照を調整する */
@@ -106,7 +127,9 @@ export function gentlPreviewPlugin(opts: Options): Plugin {
           const accept = req.headers.accept || ''
           if (!accept.includes('text/html')) return next()
 
-          const pathname = req.url.split('?')[0].split('#')[0]
+          // パーセントエンコード（日本語の URL など）を戻してから data-json を探す（issue #450）
+          const pathname = decodeRequestPath(req.url)
+          if (pathname === null) return next()
           if (pathname.startsWith('/@') || pathname.includes('/node_modules/')) {
             return next()
           }
