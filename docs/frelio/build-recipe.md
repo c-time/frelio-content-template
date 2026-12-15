@@ -119,6 +119,20 @@
 
 - `sort` / `filters`: 並び順・対象の基準（一覧と同じ書式・複数キー可）。この整列済みリスト上の位置で隣接を解決する。
 - `fields`: 各ナビ項目に含める追加フィールド（`null`/未指定 = data の全フィールド）。
+- `expand` / `customFields`（任意）: 各ナビ項目（前後の記事）の relation を展開し、カスタムフィールドを足す。書式は `detail` の `expand` / `customFields` と同じで、`{$this.xxx}` / `{$href}` は**ナビ項目のコンテンツ**（前後の記事）を指す。適用順は `fields` → `expand` → `customFields`。`fields` を指定しているときは、展開する relation フィールドも `fields` に入れる。
+
+```json
+"navigation": {
+  "sort": [{ "field": "publishDate", "direction": "desc" }],
+  "fields": ["category", "publishDate"],
+  "expand": [{ "field": "category", "fields": ["title"] }],
+  "customFields": [
+    { "field": "dateLabel", "source": "{$this.publishDate}", "type": "date", "format": "YYYY.MM.DD" }
+  ]
+}
+```
+
+→ `prev.category.title`（前の記事のカテゴリ名）や `next.dateLabel` をテンプレートで使える。
 
 **出力されるプロパティ**（詳細データの直下に追加。テンプレートからそのままバインド可）:
 
@@ -395,6 +409,26 @@ URL だけ・ファイル名だけが欲しいときは `fileLink` ではなく 
 { "field": "catalogHref", "source": "/storage/{$this.catalog.url}", "type": "string" }
 { "field": "catalogName", "source": "{$this.catalog.originalName}", "type": "string" }
 ```
+
+**⑤ 選択肢のラベル（`selectLabel` / `selectOption`）**
+
+`select` フィールドは data-json に**値**（`"info"` など）だけが出る。表示用のラベル（`"お知らせ"`）は、
+コンテンツタイプで定義した選択肢から customField で引く（テンプレート側に値とラベルの対応表を持たない）:
+
+```json
+{ "field": "categoryLabel", "source": "{$this.category}", "type": "selectLabel" }
+{ "field": "categoryOption", "source": "{$this.category}", "type": "selectOption" }
+```
+
+| type | 単一選択 | 複数選択 |
+|---|---|---|
+| `selectLabel` | ラベルの文字列（未選択は空文字） | ラベルの配列。`separator` を付けると結合した文字列 |
+| `selectOption` | `{ "value": "info", "label": "お知らせ" }`（未選択は `null`） | その配列（`data-gen-repeat` で値とラベルの両方を使える） |
+
+- `source` は **`{$this.<select フィールド>}` の 1 つだけ**（文字を混ぜない）。元の値のフィールドはそのまま残る。
+- 選択肢は `{$this}` の対象のコンテンツタイプから引く。`expand` / `relationList` / `navigation` の `customFields` の中では、展開先のタイプの選択肢になる。
+- 選択肢に無い値（選択肢を消した後の古いデータ）は値をそのまま出す。選択肢を引けないとき（select でないフィールド・繰り返しグループの中の項目）も値をそのまま出し、`report.json` に警告 `SELECT_CHOICES_NOT_FOUND` が残る。
+- ラベルを変えたら、そのタイプを使うページは次のビルドで作り直される（コンテンツタイプ定義の変更として扱う）。
 
 ## リレーション展開（expand）
 
