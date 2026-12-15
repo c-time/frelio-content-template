@@ -100,6 +100,42 @@
 - 単一値のフィールドに使うと、1 要素の配列として扱う（`contains` は `eq` と同じ結果）。
 - 1 つのコンテンツを複数の一覧に載せたいときは、一覧ごとに `list` を書き、それぞれ `contains` で絞る。
 
+## 親コンテンツの値で絞り込む（`$parent`・逆参照）
+
+`relationList` と `expand` の `filters` では、`value` に **`$parent.フィールド名`** を書くと、親コンテンツの値と比べられる。
+「カテゴリの詳細ページに、そのカテゴリの記事一覧を出す」のような逆参照を、カテゴリごとに ID を直書きせずに書ける。
+
+```json
+"category": {
+  "details": [
+    {
+      "type": "detail",
+      "outputPath": "categories/{$this.slug}/index.json",
+      "templatePath": "categories/_detail/index.html",
+      "customFields": [
+        {
+          "field": "articles",
+          "type": "relationList",
+          "contentTypeId": "news",
+          "filters": [{ "field": "categories", "operator": "contains", "value": "$parent.contentId" }],
+          "sort": { "field": "publishedAt", "direction": "desc" },
+          "listFields": ["publishedAt"]
+        }
+      ]
+    }
+  ]
+}
+```
+
+- **`$parent` が指すもの**: そのフィルターを書いた場所の `{$this}` と同じコンテンツ。
+  - `relationList` → その customField を持つコンテンツ（一覧の各項目・展開先の `customFields` の中なら、その項目）
+  - `expand` → その relation フィールドを持つコンテンツ（入れ子の `expand` では直近の展開元）
+- **参照できる値**: `contentId` / `slug` / `title` / `publishedAt` などの基本項目と、コンテンツのフィールド（`$parent.author`、ドット記法 `$parent.eyecatch.url` も可）。relation フィールドは保存値（参照先の `contentId`。複数なら配列）。
+- **配列の値**: `in` / `containsAny` などには親の配列をそのまま渡せる（`"value": "$parent.tags"` でも `"value": ["$parent.tags"]` でも同じ。固定値と混ぜて `["$parent.tags", "pickup"]` も可）。
+- **親の値が未設定のとき**: `eq` / `in` / `contains` などの条件は**何にも一致しない**（0 件。全件が出てしまうことはない）。`neq` / `nin` / `notContains` はその条件だけ外れる（何も除外しない）。
+- 自分自身を除くときは `{ "field": "contentId", "operator": "neq", "value": "$parent.contentId" }` を足す（例: 同じ著者のほかの記事）。
+- `list` / `navigation` / `feed` の `filters` には親が無いので使えない（`$parent.xxx` は置き換えられず、ただの文字列として比べられる）。static ページ直下の `relationList` も親が無く、値は未設定として扱う。
+
 ## ナビゲーション（前/次/最初/最後コンテンツ）
 
 `detail` レシピに `navigation` を設定すると、同一コンテンツタイプの並び順における **前 / 次 / 最初 / 最後** のコンテンツが詳細データに自動で埋め込まれる。記事詳細の「← 前の記事 / 次の記事 →」ナビなどに使う。
