@@ -11,6 +11,18 @@
 
 > 静的アセット配信は無料・無制限で、`/storage/*`・`/api/*` のみ Worker を経由する。`workers/` 配下（`file-upload`・`contact`・`scheduled-publish`・`file-delivery`）は従来どおり独立 Worker。デプロイは GitHub Actions が `wrangler deploy`（本番）/ `wrangler versions upload --preview-alias <branch>`（staging プレビュー）で行う。
 
+## 任意機能ワーカーは手動で再デプロイする
+
+`workers/` 配下の `contact`（お問い合わせ）・`file-delivery`（限定配信）・`scheduled-publish`（予約反映）を
+デプロイするワークフローはない（GitHub Actions がデプロイするのはコンテンツ配信と管理画面だけ）。
+`npx @c-time/frelio-cli update` でソースが新しくなっても、**稼働中のワーカーは古い版のまま**なので、
+更新を取り込んだら各ディレクトリで `npx wrangler deploy` をやり直す。
+
+- 稼働中の版は各ワーカーの `GET /health`（`version`・`sourceHash`）で分かる。
+- CMS の「基本設定 → セットアップ検証」が、管理画面に同梱の版と違うワーカーを警告する。
+- 各ワーカーの `wrangler.toml` は `update` で上書きされない。`preview_urls = false`
+  （過去のバージョンを指す URL を無効にする）が無ければ、`wrangler.toml.example` を見て足す。
+
 ## エラーページ（404）
 
 存在しない URL には `public/404.html` を **404 ステータスで自動配信**する。
