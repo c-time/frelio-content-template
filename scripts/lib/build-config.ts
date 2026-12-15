@@ -12,7 +12,8 @@
  *     "extra": { "lp/app": "lp/src/main.ts" }
  *   },
  *   "staticDirs": ["images", "js"],
- *   "production": { "emptyTemplateContent": false }
+ *   "production": { "emptyTemplateContent": false },
+ *   "cacheBusting": false
  * }
  * ```
  *
@@ -26,6 +27,8 @@
  * - `production.emptyTemplateContent`: 本番デプロイの直前に、HTML に残る gentl テンプレート
  *   （`<template data-gen-scope>`）の中身を空にするか（既定 true。`scripts/empty-template-content.ts` が読む）。
  *   サイトの JS が実行時に template の中身を読む場合だけ false にする。
+ * - `cacheBusting`: ビルドの最後に、HTML の CSS/JS の参照へ中身のハッシュのクエリ（`?v=xxxxxxxx`）を付けるか
+ *   （既定 true。`scripts/cache-bust.ts` が読む・issue #447）。参照の URL を変えたくない場合だけ false にする。
  *
  * 単体で実行すると設定を検証し、解決したエントリとコピー対象を表示する:
  *   npx tsx scripts/lib/build-config.ts
@@ -59,6 +62,8 @@ export type BuildConfig = {
     /** 本番デプロイの直前に data-gen-scope の template の中身を空にするか（issue #438） */
     emptyTemplateContent: boolean
   }
+  /** HTML の CSS/JS の参照に中身のハッシュのクエリ（?v=）を付けるか（issue #447） */
+  cacheBusting: boolean
 }
 
 /** frelio.build.json の内容が不正 */
@@ -74,6 +79,7 @@ export function defaultBuildConfig(): BuildConfig {
     entries: { exclude: [], extra: {} },
     staticDirs: [...DEFAULT_STATIC_DIRS],
     production: { emptyTemplateContent: true },
+    cacheBusting: true,
   }
 }
 
@@ -123,7 +129,7 @@ function checkEntryName(name: string, where: string): void {
 export function parseBuildConfig(raw: unknown, source = BUILD_CONFIG_FILE): BuildConfig {
   const config = defaultBuildConfig()
   if (!isPlainObject(raw)) throw new BuildConfigError(`${source} はオブジェクト（{ ... }）にしてください`)
-  checkKeys(raw, ['entries', 'staticDirs', 'production'], source)
+  checkKeys(raw, ['entries', 'staticDirs', 'production', 'cacheBusting'], source)
 
   if (raw.entries !== undefined) {
     if (!isPlainObject(raw.entries)) {
@@ -181,6 +187,13 @@ export function parseBuildConfig(raw: unknown, source = BUILD_CONFIG_FILE): Buil
       }
       config.production.emptyTemplateContent = empty
     }
+  }
+
+  if (raw.cacheBusting !== undefined) {
+    if (typeof raw.cacheBusting !== 'boolean') {
+      throw new BuildConfigError(`${source} の "cacheBusting" は true か false にしてください`)
+    }
+    config.cacheBusting = raw.cacheBusting
   }
   return config
 }
@@ -309,6 +322,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(
       `本番の HTML で template の中身を空にする: ${config.production.emptyTemplateContent ? 'する（既定）' : 'しない'}`,
     )
+    console.log(`CSS/JS の参照に ?v=（中身のハッシュ）を付ける: ${config.cacheBusting ? '付ける（既定）' : '付けない'}`)
     for (const w of warnings) console.warn(`警告: ${w}`)
   } catch (e) {
     console.error(`エラー: ${(e as Error).message}`)

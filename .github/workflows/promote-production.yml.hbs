@@ -81,6 +81,25 @@ jobs:
           npx frelio-gentl
           npm run build
 
+      # CSS/JS の参照に中身のハッシュのクエリ（?v=xxxxxxxx）を付ける（issue #447）。
+      # CSS/JS は固定のファイル名で出力されるので、URL を変えないとブラウザや途中のキャッシュに古いファイルが
+      # 残る。差分ビルドでは CSS だけ変えても HTML は作り直されないため、毎回 public/ の全 HTML を調べ、
+      # 既に付いている ?v= も今の中身に合わせて張り替える。frelio.build.json の cacheBusting が false なら何もしない。
+      # スクリプトが無い（frelio update でスクリプトを上げていない既存サイト）ときはスキップする。
+      # 失敗してもビルドは止めない（?v= が付かない・古いままになるだけで、表示は従来どおり）。
+      - name: Add cache-busting query to CSS/JS references (fallback)
+        if: steps.check-artifact.outputs.has_artifact == 'false'
+        continue-on-error: true
+        run: |
+          if [ ! -f scripts/cache-bust.ts ] || [ ! -f scripts/lib/cache-bust.ts ]; then
+            echo "::notice::scripts/cache-bust.ts が無いため、CSS/JS の参照に ?v= を付ける処理をスキップします"
+            exit 0
+          fi
+          if ! npx tsx scripts/cache-bust.ts; then
+            echo "::warning::CSS/JS の参照に ?v= を付けられませんでした。参照はそのままでビルドを続けます"
+            exit 1
+          fi
+
       # sitemap 生成用の Node.js（artifact 利用時はフォールバックの setup が走らないため）
       - name: Setup Node.js (sitemap)
         if: steps.check-artifact.outputs.has_artifact == 'true'

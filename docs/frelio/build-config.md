@@ -50,6 +50,7 @@
 | `entries.exclude` | 自動で拾ったエントリから外すエントリ名。`/` で終わる値は前方一致（`"old/"` は `old/` 配下すべて） | `[]` |
 | `entries.extra` | 追加するエントリ。`"エントリ名": "テンプレート相対のファイルパス"`。出力は `public/<エントリ名>.js` | `{}` |
 | `staticDirs` | ビルドせず `public/` の同じ位置へそのままコピーするディレクトリ名（パスではなく名前）。**指定すると既定を置き換える**ので `images` も書く | `["images"]` |
+| `cacheBusting` | ビルドの最後に、HTML の CSS/JS の参照へ中身のハッシュのクエリ（`?v=xxxxxxxx`）を付けるか（下の「CSS/JS の参照に ?v= が付く」） | `true` |
 | `production.emptyTemplateContent` | 本番デプロイの直前に、HTML に残る `<template data-gen-scope>` の中身を空にするか。サイトの JS が実行時に gentl の template の中身を読む場合だけ `false` にする（`docs/frelio/template-bake.md`） | `true` |
 
 - エントリ名はテンプレート相対パスから拡張子を除いたもの（例 `about/scripts/index`）。
@@ -88,6 +89,31 @@
 `production` キーは、このキーを知っている `scripts/lib/build-config.ts`（issue #438 以降）で使う。旧版の
 `build-config.ts` は未知のキーとしてエラーにする（`npm run build` も止まる）ので、書く前に `npx tsx scripts/lib/build-config.ts`
 で通ることを確かめる。
+
+## CSS/JS の参照に ?v= が付く（キャッシュ対策）
+
+CSS/JS は固定のファイル名（`/common/styles/index.css` など）で出力される。そのままだと、ブラウザや途中の
+キャッシュに古いファイルが残って「CSS を直したのに表示が変わらない」が起きる。そこでビルドの最後に
+`scripts/cache-bust.ts` が `public/` の全 HTML を調べ、参照に**中身のハッシュ**を付ける。
+
+```html
+<link rel="stylesheet" href="/common/styles/index.css?v=3f9a1c2e">
+<script type="module" src="/news/scripts/index.js?v=b71d04aa"></script>
+```
+
+**テンプレートは今までどおり固定パスで書く**（`?v=` を自分で書かない）。中身が変わったファイルだけ URL が変わるので、
+公開後に「強制リロードしてください」とお願いする必要がなくなる。
+
+- 対象: `<link rel="stylesheet" href>`・`<link rel="modulepreload" href>`・`<script src>` のうち、`/` で始まり、
+  `public/` に実在する `.css` / `.js` / `.mjs`。
+- 対象外（そのまま）: 外部 URL（`https://...`・`//...`）、相対パス、自分でクエリを付けた参照（`?ver=2` など）、
+  実在しないパス、CSS の中の `url()`（背景画像・フォント）、`<img>` などの画像。
+- 実行されるのは staging・本番のビルド（GitHub Actions）。HTML の生成と `npm run build` の後に走る。
+  差分ビルドで CSS だけ変えた場合も、その CSS を読む全ページの `?v=` が張り替わる。`npm run dev` では付かない。
+- 手元で確かめる: `npm run cache-bust:dry-run`（件数だけ表示）。`npm run cache-bust` は `public/` を書き換える。
+- 止める: `frelio.build.json` に `{ "cacheBusting": false }`。このキーは、キーを知っている
+  `scripts/lib/build-config.ts`（issue #447 以降）で使う（旧版は未知のキーとしてエラーにする）。
+- 書き換えるのは対象の属性値だけで、HTML のそれ以外のバイトは変えない。
 
 ## 既存サイト（update で一部だけ上がった場合）
 

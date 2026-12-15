@@ -126,6 +126,11 @@ CI のビルドは前回の出力を復元し、`frelio-data/site/data/_dependen
   このファイルがあれば生成せず、そのまま `public/robots.txt` として本番に出す（`Sitemap:` 行も自分で書く）。
 - staging プレビューには robots.txt を置かない。
 
+**CSS/JS のキャッシュ対策**: staging・本番のビルドは、`npm run build` の直後に `scripts/cache-bust.ts` を実行し、
+`public/` の全 HTML の CSS/JS の参照へ中身のハッシュのクエリ（`?v=xxxxxxxx`）を付ける。CSS/JS を変えると URL が
+変わるので、公開後に古いファイルが表示され続けない。止め方（`frelio.build.json` の `cacheBusting`）と対象は
+`docs/frelio/build-config.md`。
+
 **template の中身**: 本番デプロイは、デプロイの直前（sitemap.xml・robots.txt の後）に
 `scripts/empty-template-content.ts` を実行し、`public/` の HTML に残る `<template data-gen-scope>` の中身を空にする
 （タグと属性は残す。LINE などのクローラーがダミーの title・meta・見出しを読まないようにするため）。

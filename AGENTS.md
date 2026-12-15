@@ -190,6 +190,7 @@ npm run validate:templates # テンプレートの検証（html フィールド�
 npm run validate           # スキーマ + 画像参照 + テンプレート束縛の検証（validate:schema + :content + :templates）
 npm run check              # 総合チェック（generate → bake 鮮度検証 → validate）
 npm run generate:sitemap   # sitemap.xml 生成
+npm run cache-bust:dry-run # CSS/JS の参照に付く ?v=（中身のハッシュ）の件数確認。書き換える cache-bust は CI がビルドの最後に実行する
 npm run empty-templates:dry-run # 本番デプロイ直前の処理（template の中身を空にする）の件数確認。書き換える empty-templates は CI が本番でだけ実行する
 npm run generate:dep-map   # 依存マップ生成
 npm run watch:content      # コンテンツ変更監視（インデックス自動更新）
@@ -214,8 +215,9 @@ npx @c-time/frelio-cli set-domain   # 公開後の URL/ドメイン変更（conf
 2. コンテンツ → data-json     (npm run generate)
 3. data-json → HTML           (npm run generate:html)
 4. SCSS/TS → CSS/JS           (npm run build)
-5. sitemap.xml 生成           (npm run generate:sitemap)
-6. template の中身を空にする  (本番デプロイのみ。scripts/empty-template-content.ts)
+5. CSS/JS の参照に ?v= を付ける (CI のみ。scripts/cache-bust.ts。テンプレには ?v= を書かない)
+6. sitemap.xml 生成           (npm run generate:sitemap)
+7. template の中身を空にする  (本番デプロイのみ。scripts/empty-template-content.ts)
 ```
 
 ## テンプレート構造（= URL 構造）
