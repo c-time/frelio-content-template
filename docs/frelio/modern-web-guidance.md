@@ -55,7 +55,7 @@ MWG のサンプルコードはそのまま貼らず、次のとおり書き換�
 | デザイントークンを `:root` のカスタムプロパティで階層化する | 値の定義は `foundation/_variables.scss` の Sass 変数。カスタムプロパティは**実行時に値が変わるもの**（テーマ切替・JS やインライン `style` から渡す値）だけに使う |
 | グローバルな `*` リセットをしない | `foundation/_reset.scss` は現状のまま使う |
 | クリティカル CSS を `<head>` にインライン化する | **しない。** CSS はページ別の `styles/index.scss` をビルドして読み込む |
-| ネイティブの `@function --name()` | **使わない。** Sass の `@function` と構文が衝突してビルドできない。Sass の `@function` / `@mixin` を使う |
+| ネイティブの `@function --name()` | **使わない。** 対応ブラウザが限られる（MWG 自身も、他のブラウザに対応するなら Sass を使うよう書いている）。Sass の `@function` / `@mixin` を使う |
 
 次の書き方は規則と両立するので、MWG のとおりに使ってよい。
 
@@ -83,4 +83,5 @@ MWG の書き方で gentl の記法を変える必要はない。次の 3 点だ
    1 個と数える。`:last-of-type`・`:nth-last-child(1 of .c-xxx__item)` のように対象を絞るか、繰り返しを専用の親要素で包む。
 2. **JS で `<template>` を取得するとき**: `document.querySelector('template')` のような広い指定は gentl のソースを拾う。
    実行時に複製する `<template>` には `id` を付けて特定する。
-3. **`<h1>` はページに 1 つ**: 各ページのテンプレートに 1 つ置く。`_parts/header.htm` には `<h1>` を置かない。
+3. **ページの `<h1>`**: 各ページのテンプレートに 1 つ置く。`_parts/header.htm` には `<h1>` を置かない
+   （全ページで重複する）。モーダル（`<dialog>`）内の見出しの扱いは MWG のガイドに従う。
