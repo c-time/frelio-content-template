@@ -97,4 +97,13 @@ LINE など一部のクローラーは、`<template>` の中の `<title>` / `<me
 ベース URL は、`staging` へ push して `build-staging.yml` が通ると、空の場合に限り実際の staging URL で
 自動補完される（`develop` の `admin/config.json` へコミットされる）。
 
+### プレビューの中で動くサイトの JS（制約）
+
+ビジュアルエディタと記事プレビューは、テンプレートを管理画面と**別のオリジン**（sandbox の iframe）で表示する。
+テンプレートや本文に入ったスクリプトが、管理画面のログイン情報に触れないようにするため。そのため、プレビューの中だけ次のようになる（公開サイトは変わらない）。
+
+- `localStorage`・`sessionStorage`・`document.cookie` は、そのプレビューの間だけのメモリ上の代わりになる（読み書きはできるが、ブラウザには残らない）
+- YouTube の埋め込みは、動画のサムネイル表示に置き換わる（プレビューでは再生できない）。表示だけの置き換えで、テンプレートや本文には保存されない
+- 外部の CSS・JS・フォント・fetch の読み込みは、これまでどおり staging の URL から行われる
+
 > CLI からも実行できる: `npx @c-time/frelio-cli bake`（既存サイト向け。雛形の `npm run bake` と同一処理）。
