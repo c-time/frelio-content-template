@@ -6,7 +6,7 @@
 
 セットアップ手順は `workers/contact/README.md` を参照（要約）:
 
-1. `cd workers/contact && cp wrangler.toml.example wrangler.toml`
+1. `cd workers/contact && npm ci && cp wrangler.toml.example wrangler.toml`（`npm ci` で依存を入れないと deploy が失敗する）
 2. `npx wrangler d1 create frelio_contact` → 出力された `database_id` を wrangler.toml に設定
 3. `npx wrangler d1 migrations apply frelio_contact --remote`
 4. VAPID 鍵生成（`npx web-push generate-vapid-keys --json`）と Turnstile を作成し、`npx wrangler secret put` で `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` / `TURNSTILE_SECRET` を投入
