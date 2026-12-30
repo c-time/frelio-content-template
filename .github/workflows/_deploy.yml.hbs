@@ -242,7 +242,7 @@ jobs:
       # プレビュー専用: 静的ページに X-Robots-Tag: noindex を付ける（issue #355）。
       # CORS も build-staging と同じく付ける（管理画面が _build-stats.json やビジュアルエディタのアセットを
       # 別オリジンから読むため・issue #510）。artifact アップロード後に書き、本番デプロイ前に消す（本番には載せない）。
-      - name: Add noindex header (preview only)
+      - name: Add noindex and CORS headers (preview only)
         run: |
           cat > public/_headers <<'HEADERS'
           # プレビュー専用（_deploy が付与）。本番デプロイ前に削除する。

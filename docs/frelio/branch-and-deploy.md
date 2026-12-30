@@ -149,8 +149,8 @@ staging プレビュー・artifact・差分ビルドのキャッシュには中�
 **プレビューの noindex**: staging / `staging-*` のプレビュー（`*.workers.dev`）は `X-Robots-Tag: noindex` を返し、
 検索エンジンに載らない。
 
-- 静的ページ: プレビューのデプロイ前に書くプレビュー専用の `public/_headers`（`build-staging.yml` は CORS と同じファイル、
-  `_deploy.yml` は noindex のみ）で付ける。本番デプロイ前には `public/_headers` を消すため本番には載らない。
+- 静的ページ: プレビューのデプロイ前に書くプレビュー専用の `public/_headers`（`build-staging.yml`・`_deploy.yml` とも
+  CORS と同じファイル）で付ける。本番デプロイ前には `public/_headers` を消すため本番には載らない。
 - Worker を経由する応答（`/storage/*`・siteMode の holding page）: コンテンツ配信 Worker（`worker/index.ts` の
   `isPreviewHost`）がホスト名で判定して付ける。本番は `workers_dev = false`（独自ドメインのみ）のため、
   `*.workers.dev` で届くリクエスト＝プレビューと判定できる。
