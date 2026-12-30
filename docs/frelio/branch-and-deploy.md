@@ -165,8 +165,13 @@ R2 未登録の画像参照、未 bake のテンプレート等）もここで�
 - **既定は警告**: 失敗してもデプロイは止めない。Actions の実行画面のジョブサマリーに結果（OK / NG / SKIP と
   NG のログ末尾）が出て、アノテーション（warning）が付く。
 - **失敗扱いに切り替える**: `admin/config.json` に `"buildChecks": "fail"` を書く（キーが無い・`"warn"` なら警告）。
-  失敗時はジョブが失敗し、プレビュー／本番へのデプロイを止める（CMS のデプロイ状況にも失敗として出る）。
-- npm script が無い検査（古い雛形のサイト）はスキップする。ローカルでは `npm run check` で同じ検査ができる。
+  validate（schema / content / templates）が失敗するとジョブが失敗し、プレビュー／本番へのデプロイを止める
+  （CMS のデプロイ状況にも失敗として出る）。
+- **bake:check は常に警告どまり**: `buildChecks` の値に関係なく、デプロイを止めない（ジョブサマリーに「NG（警告）」、
+  アノテーションは warning）。焼き込みは代表 1 件のコンテンツで行うため、管理画面だけで記事を足しても古くなり、
+  CMS からは bake できないため。消すには手元で `npm run bake` を実行して差分をコミットする（`docs/frelio/template-bake.md`）。
+- npm script が無い検査（古い雛形のサイト）はスキップする。ローカルでは `npm run check` で同じ検査ができる
+  （`check` の中の bake:check も警告を標準エラーに出すだけで、validate まで進む）。
 
 ## 依存の自動更新（Dependabot）
 

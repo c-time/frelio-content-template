@@ -136,19 +136,19 @@ jobs:
 
       # 機械チェック（issue #357）: validate（schema / content / templates）と bake:check を実行する。
       # 既定は警告（失敗してもデプロイは止めない）。admin/config.json に "buildChecks": "fail" を書くと
-      # 失敗扱い（このジョブを失敗させ、プレビュー／本番へのデプロイを止める）。
+      # validate の失敗を失敗扱いにする（このジョブを失敗させ、プレビュー／本番へのデプロイを止める）。
+      # bake:check（テンプレートの焼き込みが最新か）は buildChecks に関係なく常に警告どまり（issue #495）。
+      # 管理画面だけで記事を足すと焼き込みは古くなるが、CMS からは bake できないため、これで止めない。
       # 結果はジョブサマリー（Actions の実行画面）とアノテーションに出す。npm script が無い検査はスキップ。
       - name: Check content & templates (validate / bake:check)
         run: |
           MODE=$(jq -r '.buildChecks // "warn"' admin/config.json 2>/dev/null || echo warn)
           [ "$MODE" = "fail" ] || MODE=warn
-          LEVEL=warning
-          [ "$MODE" = "fail" ] && LEVEL=error
           FAILED=""
           {
             echo "## 機械チェック（validate / bake:check）"
             echo ""
-            echo "モード: \`$MODE\`（admin/config.json の \`buildChecks\`。\`fail\` にすると失敗時にデプロイを止める）"
+            echo "モード: \`$MODE\`（admin/config.json の \`buildChecks\`。\`fail\` にすると validate の失敗時にデプロイを止める。bake:check は常に警告）"
             echo ""
           } >> "$GITHUB_STEP_SUMMARY"
           for S in validate:schema validate:content validate:templates bake:check; do
@@ -156,6 +156,11 @@ jobs:
               echo "- SKIP \`npm run $S\`（npm script が無い）" >> "$GITHUB_STEP_SUMMARY"
               continue
             fi
+            # bake:check は常に警告どまり（デプロイを止めない・issue #495）
+            BLOCKING=false
+            [ "$MODE" = "fail" ] && [ "$S" != "bake:check" ] && BLOCKING=true
+            LEVEL=warning
+            [ "$BLOCKING" = "true" ] && LEVEL=error
             LOG="/tmp/frelio-check-${S//:/-}.log"
             echo "::group::npm run $S"
             if npm run --silent "$S" > "$LOG" 2>&1; then
@@ -165,10 +170,18 @@ jobs:
             else
               cat "$LOG"
               echo "::endgroup::"
-              FAILED="$FAILED $S"
-              echo "::$LEVEL title=npm run $S が失敗::検査で問題が見つかりました。詳細はジョブサマリー（またはこのステップのログ）を参照してください"
+              [ "$BLOCKING" = "true" ] && FAILED="$FAILED $S"
+              if [ "$S" = "bake:check" ]; then
+                echo "::warning title=npm run $S が失敗::テンプレートの焼き込みが最新ではありません（警告のみ・デプロイは続けます）。手元で npm run bake を実行して差分をコミットすると消えます"
+              else
+                echo "::$LEVEL title=npm run $S が失敗::検査で問題が見つかりました。詳細はジョブサマリー（またはこのステップのログ）を参照してください"
+              fi
               {
-                echo "- **NG** \`npm run $S\`"
+                if [ "$BLOCKING" = "true" ]; then
+                  echo "- **NG** \`npm run $S\`"
+                else
+                  echo "- **NG（警告）** \`npm run $S\`"
+                fi
                 echo ""
                 echo "<details><summary>ログ（末尾 100 行）</summary>"
                 echo ""
@@ -181,7 +194,7 @@ jobs:
             fi
           done
           if [ -n "$FAILED" ] && [ "$MODE" = "fail" ]; then
-            echo "::error::機械チェックが失敗したためデプロイを止めます:${FAILED}（警告にとどめるには admin/config.json の buildChecks を外すか \"warn\" に）"
+            echo "::error::機械チェック（validate）が失敗したためデプロイを止めます:${FAILED}（警告にとどめるには admin/config.json の buildChecks を外すか \"warn\" に）"
             exit 1
           fi
 

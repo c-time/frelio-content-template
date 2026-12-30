@@ -13,8 +13,13 @@
 npm run generate     # 先に data-json を生成（bake はこれを入力にする）
 npm run bake         # テンプレを焼き込み（パーツ変更後に実行して全ページへ伝播）
 npm run bake:dry-run # 書き込まず結果のみ確認
-npm run bake:check   # 冪等性検証（CI 用・焼き込みが最新でなければ非0終了）
+npm run bake:check   # 冪等性検証（焼き込みが最新でなければ非0終了）
 ```
+
+- **bake:check はビルド・デプロイを止めない**: CI（staging のビルド・直接デプロイ／予約反映）でも実行するが、
+  `admin/config.json` の `buildChecks` に関係なく警告どまり（`docs/frelio/branch-and-deploy.md`）。
+  `npm run check` の中でも `--warn-only` 付きで呼ぶので、警告を標準エラーに出して validate まで進む。
+  終了コードで合否を見たいときは `npm run bake:check` を単体で実行する。
 
 - **使いどころ**: `_parts/*.htm` を変更したら `npm run bake` で全ページへ伝播し、焼き込み済みテンプレを
   file:// で開いてクローム＋実データを確認する。

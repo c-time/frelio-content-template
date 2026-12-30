@@ -14,7 +14,8 @@
  * npx tsx scripts/bake-templates.ts                 # 焼き込み実行（latest 代表）
  * npx tsx scripts/bake-templates.ts --pick first     # 先頭コンテンツを代表に
  * npx tsx scripts/bake-templates.ts --dry-run        # 書き込まず結果のみ表示
- * npx tsx scripts/bake-templates.ts --check          # 冪等性検証（CI・差分で非0終了）
+ * npx tsx scripts/bake-templates.ts --check          # 冪等性検証（差分で非0終了）
+ * npx tsx scripts/bake-templates.ts --check --warn-only  # 差分があっても警告だけ出して 0 で終わる（npm run check 用）
  *
  * 注意: 焼き込みテンプレは `/styles/...`・`/scripts/...` を絶対パス参照するため、
  * file:// 直開きでは CSS/JS は読み込まれない（構造＋クローム＋実データは見える・無スタイル）。
@@ -36,6 +37,9 @@ const { values } = parseArgs({
   options: {
     'dry-run': { type: 'boolean', default: false },
     check: { type: 'boolean', default: false },
+    // --check と一緒に使う。差分があっても標準エラーへ警告を出すだけで、終了コードは 0 にする。
+    // bake:check はビルド・デプロイを止めない（警告どまり）ため、npm run check はこれを付けて呼ぶ（issue #495）
+    'warn-only': { type: 'boolean', default: false },
     pick: { type: 'string', default: 'latest' },
     'log-level': { type: 'string', default: 'info' },
   },
@@ -156,9 +160,14 @@ async function main(): Promise<void> {
 
   if (values.check) {
     if (drift.length > 0) {
-      console.error(`\n❌ 焼き込みが最新ではありません（${drift.length}件のテンプレに差分）:`)
+      const mark = values['warn-only'] ? '⚠️ 警告:' : '❌'
+      console.error(`\n${mark} 焼き込みが最新ではありません（${drift.length}件のテンプレに差分）:`)
       for (const p of drift) console.error(`  - ${p}`)
       console.error('`npm run bake` を実行して差分をコミットしてください。')
+      if (values['warn-only']) {
+        console.error('（警告のみ。ビルドは止めません）')
+        return
+      }
       process.exit(1)
     }
     console.log('\n✅ 焼き込みは最新です（差分なし）。')
@@ -174,5 +183,9 @@ async function main(): Promise<void> {
 
 main().catch((error) => {
   console.error('Fatal error:', error)
+  if (values.check && values['warn-only']) {
+    console.error('（--check --warn-only のため、警告にとどめて続けます）')
+    return
+  }
   process.exit(1)
 })

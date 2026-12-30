@@ -188,7 +188,7 @@ npm run validate:schema    # JSON 構造の検証（content_types/ui/views/recip
 npm run validate:content   # コンテンツ画像参照の検証（R2 生キー形式か・プレースホルダ流用がないか）
 npm run validate:templates # テンプレートの検証（html フィールドを data-gen-text で出していないか・data-gen-insert-before の付け忘れ・雛形のサイト名の残り）
 npm run validate           # スキーマ + 画像参照 + テンプレート束縛の検証（validate:schema + :content + :templates）
-npm run check              # 総合チェック（generate → bake 鮮度検証 → validate）
+npm run check              # 総合チェック（generate → bake 鮮度検証（警告のみ） → validate）
 npm run generate:sitemap   # sitemap.xml 生成
 npm run cache-bust:dry-run # CSS/JS の参照に付く ?v=（中身のハッシュ）の件数確認。書き換える cache-bust は CI がビルドの最後に実行する
 npm run empty-templates:dry-run # 本番デプロイ直前の処理（template の中身を空にする）の件数確認。書き換える empty-templates は CI が本番でだけ実行する
