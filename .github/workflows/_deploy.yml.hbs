@@ -273,7 +273,13 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -o pipefail
-          if npx wrangler versions upload --config wrangler.content.toml --preview-alias staging 2>&1 | tee /tmp/wrangler-preview.log; then
+          # プレビュー版にだけ Worker 名を渡す（issue #515）。worker/index.ts は、この名前が付いた版が
+          # <alias|バージョン>-<名前>.<subdomain>.workers.dev で呼ばれたときだけ、公開前・メンテナンス中でも中身を見せる。
+          # 本番の wrangler deploy には付けない（本番は従来どおり siteMode に従う）。
+          PREVIEW_WORKER_NAME=$(sed -n 's/^name *= *"\([^"]*\)".*/\1/p' wrangler.content.toml | head -n 1)
+          PREVIEW_VARS=()
+          [ -n "$PREVIEW_WORKER_NAME" ] && PREVIEW_VARS=(--var "FRELIO_PREVIEW_WORKER_NAME:$PREVIEW_WORKER_NAME")
+          if npx wrangler versions upload --config wrangler.content.toml --preview-alias staging "${PREVIEW_VARS[@]}" 2>&1 | tee /tmp/wrangler-preview.log; then
             exit 0
           fi
           if grep -q "does not yet exist" /tmp/wrangler-preview.log; then
@@ -285,7 +291,7 @@ jobs:
             npx wrangler deploy --config wrangler.content.toml
             mv "$RUNNER_TEMP/_headers.preview" public/_headers
             mv "$RUNNER_TEMP/_build-stats.preview.json" public/_build-stats.json
-            npx wrangler versions upload --config wrangler.content.toml --preview-alias staging
+            npx wrangler versions upload --config wrangler.content.toml --preview-alias staging "${PREVIEW_VARS[@]}"
           else
             echo "::error::wrangler versions upload failed"
             exit 1

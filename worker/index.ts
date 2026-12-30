@@ -21,6 +21,12 @@ import { SITE_MODE } from './site-mode.js'
 interface Env {
   ASSETS: Fetcher
   R2: R2Bucket
+  /**
+   * プレビュー版にだけ付くこの Worker の名前（issue #515）。staging のワークフローが
+   * `wrangler versions upload --var FRELIO_PREVIEW_WORKER_NAME:<名前>` で渡す。本番の `wrangler deploy` では付かない。
+   * 未設定なら siteMode をプレビューでも従来どおり適用する（安全側）。
+   */
+  FRELIO_PREVIEW_WORKER_NAME?: string
 }
 
 type SiteModeDecision = { action: 'serve' } | { action: 'block'; status: number }
@@ -47,6 +53,30 @@ export function decideSiteMode(mode: string, pathname: string): SiteModeDecision
   }
 
   return { action: 'serve' }
+}
+
+/**
+ * siteMode（prelaunch / maintenance）を無視して中身を見せてよいプレビューのホストか（issue #515）。
+ *
+ * Cloudflare のプレビュー URL は `<alias>-<worker名>.<subdomain>.workers.dev`（`--preview-alias`）と
+ * `<バージョン ID 先頭 8 桁>-<worker名>.<subdomain>.workers.dev`（バージョンごと）。本番を workers.dev で出すサイトの
+ * 本番は `<worker名>.<subdomain>.workers.dev`。Worker は自分の名前を知らないため、ホスト名だけでは
+ * 「worker `staging-site` の本番」と「worker `site` の staging エイリアス」を区別できない。そこで名前を
+ * env（FRELIO_PREVIEW_WORKER_NAME。プレビュー版にだけ付く）で受け取り、
+ * 先頭のラベルが `<1 文字以上>-<worker名>` で、ちょうど `<label>.<subdomain>.workers.dev` の形のときだけ true。
+ * 名前が無い（本番版・古いワークフロー）・独自ドメイン・本番の workers.dev（ラベル＝worker名）は false。
+ */
+export function isSiteModeBypassHost(hostname: string, workerName: string | undefined): boolean {
+  const name = (workerName ?? '').trim().toLowerCase()
+  if (!name) return false
+  const labels = hostname.toLowerCase().replace(/\.$/, '').split('.')
+  if (labels.length !== 4 || labels[2] !== 'workers' || labels[3] !== 'dev') return false
+  if (!labels[1]) return false
+  const first = labels[0]
+  const suffix = `-${name}`
+  if (!first.endsWith(suffix)) return false
+  const prefix = first.slice(0, -suffix.length)
+  return /^[a-z0-9][a-z0-9-]*$/.test(prefix)
 }
 
 /**
@@ -199,7 +229,11 @@ async function handle(request: Request, url: URL, env: Env): Promise<Response> {
   // siteMode ゲート（焼き込み定数）。非 live のときのみ holding page を返す。
   // live 時は wrangler の run_worker_first=["/storage/*"] により本 Worker はページに介在しない。
   const decision = decideSiteMode(SITE_MODE, url.pathname)
-  if (decision.action === 'block') {
+  // プレビューの URL では公開前・メンテナンス中でも中身を見せる（issue #515。closed＝キルスイッチは止める）
+  const bypass =
+    (SITE_MODE === 'prelaunch' || SITE_MODE === 'maintenance') &&
+    isSiteModeBypassHost(url.hostname, env.FRELIO_PREVIEW_WORKER_NAME)
+  if (decision.action === 'block' && !bypass) {
     return new Response(holdingPage(decision.status), {
       status: decision.status,
       headers: {

@@ -273,6 +273,12 @@ jobs:
           PREVIEW_ALIAS: ${{ github.ref_name }}
         run: |
           set -o pipefail
+          # プレビュー版にだけ Worker 名を渡す（issue #515）。worker/index.ts は、この名前が付いた版が
+          # <alias|バージョン>-<名前>.<subdomain>.workers.dev で呼ばれたときだけ、公開前・メンテナンス中でも中身を見せる。
+          # 本番の wrangler deploy には付けない（本番は従来どおり siteMode に従う）。
+          PREVIEW_WORKER_NAME=$(sed -n 's/^name *= *"\([^"]*\)".*/\1/p' wrangler.content.toml | head -n 1)
+          PREVIEW_VARS=()
+          [ -n "$PREVIEW_WORKER_NAME" ] && PREVIEW_VARS=(--var "FRELIO_PREVIEW_WORKER_NAME:$PREVIEW_WORKER_NAME")
           # 実際に払い出されたプレビューエイリアス URL を wrangler の出力から拾う（後段のバックフィル用）。
           # 取れなくてもデプロイは成功扱いのまま（バックフィルだけスキップ）。
           emit_preview_url() {
@@ -282,7 +288,7 @@ jobs:
               echo "::notice::preview URL — $URL"
             fi
           }
-          if npx wrangler versions upload --config wrangler.content.toml --preview-alias "$PREVIEW_ALIAS" 2>&1 | tee /tmp/wrangler-preview.log; then
+          if npx wrangler versions upload --config wrangler.content.toml --preview-alias "$PREVIEW_ALIAS" "${PREVIEW_VARS[@]}" 2>&1 | tee /tmp/wrangler-preview.log; then
             emit_preview_url
             exit 0
           fi
@@ -295,7 +301,7 @@ jobs:
             npx wrangler deploy --config wrangler.content.toml
             mv "$RUNNER_TEMP/_headers.preview" public/_headers
             mv "$RUNNER_TEMP/_build-stats.preview.json" public/_build-stats.json
-            npx wrangler versions upload --config wrangler.content.toml --preview-alias "$PREVIEW_ALIAS" 2>&1 | tee /tmp/wrangler-preview.log
+            npx wrangler versions upload --config wrangler.content.toml --preview-alias "$PREVIEW_ALIAS" "${PREVIEW_VARS[@]}" 2>&1 | tee /tmp/wrangler-preview.log
             emit_preview_url
           else
             echo "::error::wrangler versions upload failed"
