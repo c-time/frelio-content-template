@@ -29,9 +29,13 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
       # Step 1: develop → staging マージ
+      # checkout は、ワークフローを起動した ref（予約反映なら develop）のリモート追跡ブランチを、起動した時点の
+      # コミットに固定する。予約反映では直前の process ジョブが develop に push しているので、ここで取り直さないと
+      # 適用したばかりの公開・非公開がマージに入らず、本番に出るのが 1 回遅れる（issue #484）。
       - name: Merge develop into staging
         run: |
-          git checkout staging
+          git fetch origin '+refs/heads/develop:refs/remotes/origin/develop' '+refs/heads/staging:refs/remotes/origin/staging'
+          git checkout -B staging origin/staging
           git merge origin/develop --no-edit
           git push origin staging
 
@@ -51,7 +55,8 @@ jobs:
           path: |
             frelio-data/site/data/data-json
             public
-          key: ssg-cache-staging-${{ github.sha }}
+            .frelio-cache
+          key: ssg-cache-staging-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             ssg-cache-staging-
 
@@ -66,7 +71,7 @@ jobs:
       # sitemap.xml / robots.txt は本番専用（issue #354 #355）、_headers はプレビュー専用（noindex・CORS）。
       # 特に _headers が artifact に混ざると本番まで noindex になるため、ビルド前に必ず消す。
       - name: Remove per-environment files restored from cache
-        run: rm -f public/sitemap.xml public/robots.txt public/_headers
+        run: rm -f public/sitemap.xml public/robots.txt public/_headers public/_build-stats.json
 
       - run: npm ci
 
@@ -76,17 +81,41 @@ jobs:
 
       # 初回ビルド（data-json 未生成）はキャッシュが空で、増分モードだと 0 件になり
       # 中身の無いサイトが本番化されてしまう。data-json が空なら full-rebuild にする。
+      #
+      # 差分ビルドは「キャッシュの中身（public/ と data-json）を作ったコミット」から今のコミットまでの差分で行う
+      # （issue #485）。キャッシュは Actions の仕様でワークフローを起動した ref ごとに分かれるため、
+      # 直接デプロイ（main）・プレビュー（staging）・予約反映（develop）を混ぜると、戻ってくるキャッシュが
+      # 本番より古いことがある。以前は差分の範囲が origin/main...HEAD 固定で、その間の変更が作り直されず、
+      # 記事の詳細が 404 になったり古い内容に戻ったりした。
+      # キャッシュに入れた .frelio-cache/ssg-base（作ったコミット）を読み、それが無い・リポジトリに無い
+      # コミットのときは、キャッシュを捨てて全生成にする。
       - name: Decide rebuild mode
         id: ssg
         run: |
-          if [ "${{ inputs.full_rebuild }}" = "true" ] || [ -z "$(find frelio-data/site/data/data-json -name '*.json' -type f 2>/dev/null | head -1)" ]; then
-            echo "full=true" >> "$GITHUB_OUTPUT"
+          BASE=""
+          [ -f .frelio-cache/ssg-base ] && BASE=$(tr -d '[:space:]' < .frelio-cache/ssg-base)
+          if [ "${{ inputs.full_rebuild }}" = "true" ]; then
+            FULL=true
+          elif [ -z "$(find frelio-data/site/data/data-json -name '*.json' -type f 2>/dev/null | head -1)" ]; then
+            FULL=true
+          elif [ -z "$BASE" ] || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            echo "::notice::差分ビルドの基準（前回ビルドしたコミット）が分からないため、全生成します"
+            rm -rf frelio-data/site/data/data-json public
+            FULL=true
           else
-            echo "full=false" >> "$GITHUB_OUTPUT"
+            FULL=false
+            echo "range=${BASE}..HEAD" >> "$GITHUB_OUTPUT"
+            echo "::notice::差分ビルド: ${BASE}..HEAD"
           fi
+          echo "full=$FULL" >> "$GITHUB_OUTPUT"
 
       - name: Generate JSON data
-        run: npx frelio-data-json-generator ${{ steps.ssg.outputs.full == 'true' && '--full-rebuild' || '' }}
+        run: |
+          if [ "${{ steps.ssg.outputs.full }}" = "true" ]; then
+            npx frelio-data-json-generator --full-rebuild
+          else
+            npx frelio-data-json-generator --diff-range "${{ steps.ssg.outputs.range }}"
+          fi
 
       - name: Generate HTML
         run: npx frelio-gentl
@@ -168,15 +197,23 @@ jobs:
       # sitemap.xml・robots.txt・template の中身を空にする処理）。以前のように actions/cache がジョブの
       # 終わりに保存すると、中身を空にした HTML が次の staging の差分ビルド（build-staging.yml も同じキーを
       # 使う）に戻り、再生成されないページはプレビューでも template が空になってしまう。
-      # 保存する条件は以前の actions/cache と同じ（全生成時は保存しない・同じキーが既にあれば保存しない）。
+      # 全生成のときも保存する（保存しないと、次の差分ビルドが全生成より前の古いキャッシュから始まる。issue #485）。
+      # キーは実行ごとに変える（同じ ref から続けて起動すると github.sha が同じになり、保存されないため）。
+      # 差分ビルドの基準として、いまビルドしたコミットをキャッシュに入れる（issue #485）
+      - name: Record SSG cache base commit
+        run: |
+          mkdir -p .frelio-cache
+          git rev-parse HEAD > .frelio-cache/ssg-base
+
       - name: Save SSG cache (before per-environment changes)
-        if: inputs.full_rebuild != 'true' && steps.ssg-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
         uses: actions/cache/save@v5
         with:
           path: |
             frelio-data/site/data/data-json
             public
-          key: ssg-cache-staging-${{ github.sha }}
+            .frelio-cache
+          key: ssg-cache-staging-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       # Step 3: artifact アップロード（本番昇格の高速化用・必須依存ではない）
       # このジョブは同じ public/ をそのまま本番デプロイしており、artifact を後続ステップから参照しない。
