@@ -9,3 +9,6 @@ public/
 frelio-data/site/data/_dependency-map.json
 frelio-data/site/data/report.json
 frelio-data/site/data/html-report.json
+
+# frelio-cli が上書きの前に退避したファイル（内容を書き戻したら削除する）
+*.frelio-bak
