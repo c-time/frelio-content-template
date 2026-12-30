@@ -8,6 +8,14 @@ on:
 permissions:
   contents: write
 
+# 予約反映の実行は 1 本ずつ（issue #509）。worker は別の時刻のスロットが来ると前の実行を待たずに
+# 発火するため、同時に走ると同じスロットを二重に処理したり develop への push が衝突したりする。
+# 後の実行は前の実行（本番化まで）が終わってから始まり、その時点で期限が来ているスロットをまとめて処理する。
+# 待っている実行は 1 本だけ残る（新しい方が残り、古い方は取り消される）が、新しい方がまとめて処理するので漏れない。
+concurrency:
+  group: scheduled-publish
+  cancel-in-progress: false
+
 jobs:
   process:
     runs-on: ubuntu-latest

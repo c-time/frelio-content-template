@@ -30,6 +30,7 @@ import {
   DEFAULT_SCHEDULE_QUEUE,
   type ScheduleQueue,
 } from '@c-time/frelio-content-ops'
+import { buildScheduleDeployErrorMessage } from './lib/schedule-deploy-error.js'
 
 function log(...args: unknown[]) {
   console.log('[finalize-schedule]', ...args)
@@ -66,13 +67,6 @@ function parseProcessedKeys(raw: string | undefined): string[] {
   }
 }
 
-function buildErrorMessage(runUrl: string): string {
-  const base =
-    '本番化（デプロイ）に失敗しました。Cloudflare の一時的な障害の可能性があります。' +
-    '時間をおいて「予約反映」から再実行してください。'
-  return runUrl ? `${base}（詳細: ${runUrl}）` : base
-}
-
 function main() {
   const deployResult = (process.env.DEPLOY_RESULT ?? '').trim()
   const deployFailed = deployResult !== '' && deployResult !== 'success'
@@ -94,7 +88,7 @@ function main() {
   const { queue: next, changed } = finalizeScheduledSlots(queue, {
     processedKeys,
     deployFailed,
-    errorMessage: buildErrorMessage(runUrl),
+    errorMessage: buildScheduleDeployErrorMessage(deployResult, runUrl),
     now: new Date().toISOString(),
   })
 
