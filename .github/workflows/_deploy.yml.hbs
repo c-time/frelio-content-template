@@ -227,13 +227,27 @@ jobs:
           path: public/
           retention-days: 5
 
-      # プレビュー専用: 静的ページに X-Robots-Tag: noindex を付ける（issue #355）。
+      # 公開ファイル数・総サイズを public/_build-stats.json に出力（プレビュー限定。build-staging と同じ・issue #510）。
+      # この実行は staging プレビューも上げ直すため、書かないとテンプレート画面の「公開ファイル数」が取れなくなる。
       # artifact アップロード後に書き、本番デプロイ前に消す（本番には載せない）。
+      - name: Write build stats (preview only)
+        run: |
+          echo '{}' > public/_build-stats.json   # 自身も集計対象に含めるため先に作成
+          COUNT=$(find public -type f | wc -l | tr -d ' ')
+          BYTES=$(find public -type f -printf '%s\n' | awk '{s+=$1} END {print s+0}')
+          printf '{"fileCount":%s,"totalBytes":%s,"builtAt":"%s","commit":"%s"}\n' \
+            "$COUNT" "$BYTES" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git rev-parse HEAD)" > public/_build-stats.json
+          echo "::notice::build stats — files=$COUNT bytes=$BYTES"
+
+      # プレビュー専用: 静的ページに X-Robots-Tag: noindex を付ける（issue #355）。
+      # CORS も build-staging と同じく付ける（管理画面が _build-stats.json やビジュアルエディタのアセットを
+      # 別オリジンから読むため・issue #510）。artifact アップロード後に書き、本番デプロイ前に消す（本番には載せない）。
       - name: Add noindex header (preview only)
         run: |
           cat > public/_headers <<'HEADERS'
           # プレビュー専用（_deploy が付与）。本番デプロイ前に削除する。
           /*
+            Access-Control-Allow-Origin: *
             X-Robots-Tag: noindex
           HEADERS
 
@@ -251,10 +265,13 @@ jobs:
           fi
           if grep -q "does not yet exist" /tmp/wrangler-preview.log; then
             echo "::notice::Content worker not found — bootstrapping with an initial deploy (first run before production)"
-            # bootstrap の deploy は本番バージョンになるため、プレビュー専用の _headers（noindex 等）を一時退避して載せない（issue #355）
+            # bootstrap の deploy は本番バージョンになるため、プレビュー専用の _headers（noindex 等）と
+            # _build-stats.json を一時退避して載せない（issue #355 #510）
             mv public/_headers "$RUNNER_TEMP/_headers.preview"
+            mv public/_build-stats.json "$RUNNER_TEMP/_build-stats.preview.json"
             npx wrangler deploy --config wrangler.content.toml
             mv "$RUNNER_TEMP/_headers.preview" public/_headers
+            mv "$RUNNER_TEMP/_build-stats.preview.json" public/_build-stats.json
             npx wrangler versions upload --config wrangler.content.toml --preview-alias staging
           else
             echo "::error::wrangler versions upload failed"
@@ -292,9 +309,9 @@ jobs:
           fi
           git push origin main
 
-      # プレビュー専用の public/_headers（X-Robots-Tag: noindex・CORS）を本番に載せない（issue #355）
+      # プレビュー専用の public/_headers（X-Robots-Tag: noindex・CORS）と _build-stats.json を本番に載せない（issue #355 #510）
       - name: Remove preview-only headers (production)
-        run: rm -f public/_headers
+        run: rm -f public/_headers public/_build-stats.json
 
       # 本番向けのみ: sitemap.xml を生成して public/ に含める（issue #354）。staging プレビューには出さない。
       # 基準 URL は admin/config.json の productionUrl（SITE_BASE_URL で渡す。旧版のスクリプトも解釈できる）。
@@ -355,7 +372,13 @@ jobs:
           command: deploy --config wrangler.content.toml
 
       # Step 7: デプロイタグ作成
+      # 注釈に実行者を書き、本番化履歴が表示に使う（issue #510。コミットの作者は github-actions[bot] になるため）。
+      # 予約反映（scheduled-publish.yml から呼ばれたとき）は実行者が予約反映ワーカーのトークンの持ち主になるので、
+      # 予約反映であることを示す行（Frelio-Scheduled-Publish）も書く。github.workflow_ref は呼び出し元のワークフロー。
       - name: Create deploy tag
+        env:
+          ACTOR: ${{ github.actor }}
+          CALLER_WORKFLOW_REF: ${{ github.workflow_ref }}
         run: |
           VERSION=$(jq -r '.version' version.json 2>/dev/null || echo "0.0.0")
           PREFIX="d${VERSION}."
@@ -363,6 +386,11 @@ jobs:
           NEXT=$(( ${LATEST:-0} + 1 ))
           TAG="${PREFIX}${NEXT}"
 
-          git tag -a "$TAG" -m "Deploy $TAG"
+          case "$CALLER_WORKFLOW_REF" in
+            */.github/workflows/scheduled-publish.yml@*)
+              git tag -a "$TAG" -m "Deploy $TAG" -m "実行者: @$ACTOR" -m "Frelio-Scheduled-Publish: true" ;;
+            *)
+              git tag -a "$TAG" -m "Deploy $TAG" -m "実行者: @$ACTOR" ;;
+          esac
           git push origin "$TAG"
           echo "::notice::Tagged as $TAG"

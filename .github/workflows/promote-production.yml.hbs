@@ -1,6 +1,7 @@
 # staging → main マージ（push to main）で発火。
 # 最新の staging artifact をダウンロードし、コンテンツ配信 Worker の本番に wrangler deploy する。
-# artifact 欠損時はフォールバックとしてフル SSG ビルドを実行する。
+# artifact 欠損時、または artifact が今の main と違う中身からビルドされたもの（staging の先頭のビルドが
+# 失敗・実行中など）のときはフォールバックとしてフル SSG ビルドを実行する（issue #510）。
 name: Promote to Production
 on:
   push:
@@ -34,14 +35,34 @@ jobs:
             });
             if (runs.data.workflow_runs.length > 0) {
               core.setOutput('run-id', runs.data.workflow_runs[0].id);
+              core.setOutput('head-sha', runs.data.workflow_runs[0].head_sha);
             } else {
               core.setOutput('run-id', '');
+              core.setOutput('head-sha', '');
             }
+
+      # artifact が今の main と同じ中身からビルドされたものかを確かめる（issue #510）。
+      # 最新の成功した Build Staging は、staging の先頭のビルドが失敗・実行中だと 1 つ前のコミットのもので、
+      # そのまま使うと前の内容が本番に出る。ビルドしたコミット（head_sha）と main のツリーを比べ
+      # （ワークフローの定義はビルド結果に関係しないので除く）、違えば artifact を使わずにその場でビルドする。
+      - name: Check staging artifact matches this commit
+        id: match-artifact
+        if: steps.find-run.outputs.run-id != ''
+        env:
+          BUILT_SHA: ${{ steps.find-run.outputs.head-sha }}
+        run: |
+          if [ -n "$BUILT_SHA" ] && git cat-file -e "${BUILT_SHA}^{commit}" 2>/dev/null \
+            && git diff --quiet "$BUILT_SHA" HEAD -- . ':(exclude).github/workflows'; then
+            echo "match=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::最新の成功した Build Staging（${BUILT_SHA:-不明}）は今の main と中身が違うため、artifact を使わずにビルドします"
+            echo "match=false" >> "$GITHUB_OUTPUT"
+          fi
 
       # cross-workflow artifact ダウンロード
       - name: Download staging artifact
         id: download-artifact
-        if: steps.find-run.outputs.run-id != ''
+        if: steps.find-run.outputs.run-id != '' && steps.match-artifact.outputs.match == 'true'
         continue-on-error: true
         uses: actions/download-artifact@v8
         with:
@@ -171,8 +192,10 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy --config wrangler.content.toml
 
-      # デプロイタグ作成
+      # デプロイタグ作成。注釈に実行者（main へマージした人）を書き、本番化履歴が表示に使う（issue #510）
       - name: Create deploy tag
+        env:
+          ACTOR: ${{ github.actor }}
         run: |
           VERSION=$(jq -r '.version' version.json 2>/dev/null || echo "0.0.0")
           PREFIX="d${VERSION}."
@@ -185,7 +208,7 @@ jobs:
 
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "$TAG" -m "Production deploy $TAG"
+          git tag -a "$TAG" -m "Production deploy $TAG" -m "実行者: @$ACTOR"
           git push origin "$TAG"
 
           echo "::notice::Tagged as $TAG"
