@@ -147,7 +147,7 @@ const INLINE_SAFE_CONTENT_TYPES = new Set([
  * サブリソース読み込み（`<img src>` 等）は Content-Disposition を無視するため
  * インライン画像は壊さず、トップレベルで直接開かれたときだけ無害化する。
  */
-export function buildStorageHeaders(object: Pick<R2ObjectBody, 'httpMetadata' | 'httpEtag'>): Headers {
+export function buildStorageHeaders(object: Pick<R2Object, 'httpMetadata' | 'httpEtag'>): Headers {
   const headers = new Headers()
   headers.set('Cache-Control', 'public, max-age=31536000, immutable')
   headers.set('ETag', object.httpEtag)
@@ -177,8 +177,12 @@ export function buildStorageHeaders(object: Pick<R2ObjectBody, 'httpMetadata' | 
   return headers
 }
 
-/** /storage/* を R2 から配信する */
-async function serveStorage(pathname: string, env: Env): Promise<Response> {
+/**
+ * /storage/* を R2 から配信する。
+ * Range（単一範囲 → 206 / 範囲外 → 416）と If-None-Match（一致 → 304）に対応する（issue #515。
+ * iPhone の Safari は動画を Range で読む）。
+ */
+async function serveStorage(request: Request, pathname: string, env: Env): Promise<Response> {
   const raw = pathname.slice('/storage/'.length)
   let key = raw
   try {
@@ -196,12 +200,147 @@ async function serveStorage(pathname: string, env: Env): Promise<Response> {
     return new Response('Not Found', { status: 404 })
   }
 
-  const object = await env.R2.get(key)
-  if (!object) {
-    return new Response('Not Found', { status: 404 })
+  return serveR2Object(request, env.R2, key)
+}
+
+/**
+ * R2 のオブジェクトを、Range・If-None-Match・HEAD を考慮して返す（issue #515）。
+ * 条件つきでない GET は従来どおり get 1 回。Range・If-None-Match・HEAD のときは先に head でサイズと ETag を見る。
+ */
+export async function serveR2Object(request: Request, bucket: R2Bucket, key: string): Promise<Response> {
+  const isHead = request.method === 'HEAD'
+  const rangeSpec = parseRangeHeader(request.headers.get('Range'))
+  const ifNoneMatch = request.headers.get('If-None-Match')
+
+  if (!isHead && !rangeSpec && !ifNoneMatch) {
+    const object = await bucket.get(key)
+    if (!object) return new Response('Not Found', { status: 404 })
+    return new Response(object.body, { status: 200, headers: fullHeaders(object) })
   }
 
-  return new Response(object.body, { status: 200, headers: buildStorageHeaders(object) })
+  const meta = await bucket.head(key)
+  if (!meta) return new Response('Not Found', { status: 404 })
+
+  if (ifNoneMatchMatches(ifNoneMatch, meta.httpEtag)) {
+    // 304 は本文なし。ETag・Cache-Control などは 200 と同じものを返す
+    const headers = buildStorageHeaders(meta)
+    headers.set('Accept-Ranges', 'bytes')
+    return new Response(null, { status: 304, headers })
+  }
+
+  const range = resolveRange(rangeSpec, meta.size)
+  if (range.kind === 'unsatisfiable') {
+    const headers = buildStorageHeaders(meta)
+    headers.set('Accept-Ranges', 'bytes')
+    headers.set('Content-Range', `bytes */${meta.size}`)
+    return new Response(null, { status: 416, headers })
+  }
+
+  if (range.kind === 'full') {
+    if (isHead) return new Response(null, { status: 200, headers: fullHeaders(meta) })
+    const object = await bucket.get(key)
+    if (!object) return new Response('Not Found', { status: 404 })
+    return new Response(object.body, { status: 200, headers: fullHeaders(object) })
+  }
+
+  const partialHeaders = buildStorageHeaders(meta)
+  partialHeaders.set('Accept-Ranges', 'bytes')
+  partialHeaders.set('Content-Range', `bytes ${range.offset}-${range.end}/${meta.size}`)
+  partialHeaders.set('Content-Length', String(range.length))
+  if (isHead) return new Response(null, { status: 206, headers: partialHeaders })
+
+  // head と get の間に差し替えられたら（ETag 不一致）範囲がずれるので、全体を 200 で返す
+  const object = await bucket.get(key, {
+    range: { offset: range.offset, length: range.length },
+    onlyIf: { etagMatches: meta.etag },
+  })
+  if (!object) return new Response('Not Found', { status: 404 })
+  if (!('body' in object) || !object.body) {
+    const latest = await bucket.get(key)
+    if (!latest) return new Response('Not Found', { status: 404 })
+    return new Response(latest.body, { status: 200, headers: fullHeaders(latest) })
+  }
+  return new Response(object.body, { status: 206, headers: partialHeaders })
+}
+
+/** 全体を返すときのヘッダー（buildStorageHeaders ＋ Accept-Ranges・Content-Length） */
+function fullHeaders(object: Pick<R2Object, 'httpMetadata' | 'httpEtag' | 'size'>): Headers {
+  const headers = buildStorageHeaders(object)
+  headers.set('Accept-Ranges', 'bytes')
+  headers.set('Content-Length', String(object.size))
+  return headers
+}
+
+// ---------------------------------------------------------------------------
+// /storage/* の Range・If-None-Match の解釈（issue #515。純粋関数）
+// 管理画面 Worker（apps/cms-admin/worker/storage-range.ts）と同じ実装。update で届くのは
+// worker/index.ts だけなので、別ファイルに分けずここに置く。
+// ---------------------------------------------------------------------------
+
+/** `bytes=` の 1 範囲（サイズに依存しない形） */
+export type ByteRangeSpec =
+  | { kind: 'from'; start: number; end?: number } // a-b / a-
+  | { kind: 'suffix'; length: number } // -n
+
+/** サイズを当てはめた結果 */
+export type ResolvedRange =
+  | { kind: 'full' } // Range なし・解釈できない・複数範囲 → 全体を 200
+  | { kind: 'partial'; offset: number; length: number; end: number } // 206
+  | { kind: 'unsatisfiable' } // 416
+
+/**
+ * Range ヘッダーを解釈する。`bytes=` の単一範囲だけを扱い、無い・形が不正・単位違い・複数範囲は null
+ * （RFC 9110 では解釈できない Range は無視して全体を返してよい）。
+ */
+export function parseRangeHeader(header: string | null | undefined): ByteRangeSpec | null {
+  if (!header) return null
+  const m = /^\s*bytes\s*=\s*(.*)$/i.exec(header)
+  if (!m) return null
+  const set = m[1].trim()
+  if (set === '' || set.includes(',')) return null
+  const r = /^(\d*)\s*-\s*(\d*)$/.exec(set)
+  if (!r) return null
+  const [, a, b] = r
+  if (a === '' && b === '') return null
+  if (a === '') return { kind: 'suffix', length: Number(b) }
+  const start = Number(a)
+  if (b === '') return { kind: 'from', start }
+  const end = Number(b)
+  if (end < start) return null // 不正な範囲は無視
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) return null
+  return { kind: 'from', start, end }
+}
+
+/** 解釈した範囲にオブジェクトのサイズを当てはめる */
+export function resolveRange(spec: ByteRangeSpec | null, size: number): ResolvedRange {
+  if (!spec) return { kind: 'full' }
+  if (spec.kind === 'suffix') {
+    if (spec.length === 0 || size === 0) return { kind: 'unsatisfiable' }
+    const length = Math.min(spec.length, size)
+    return { kind: 'partial', offset: size - length, length, end: size - 1 }
+  }
+  if (spec.start >= size) return { kind: 'unsatisfiable' }
+  const end = spec.end === undefined ? size - 1 : Math.min(spec.end, size - 1)
+  return { kind: 'partial', offset: spec.start, length: end - spec.start + 1, end }
+}
+
+/** Range ヘッダーとサイズから応答の形を決める（parseRangeHeader + resolveRange） */
+export function resolveRangeHeader(header: string | null | undefined, size: number): ResolvedRange {
+  return resolveRange(parseRangeHeader(header), size)
+}
+
+/**
+ * If-None-Match が ETag に一致するか（一致なら 304）。`*`・カンマ区切りの複数・弱い比較（`W/` を無視）に対応。
+ * etag は引用符つき（R2 の httpEtag）。
+ */
+export function ifNoneMatchMatches(header: string | null | undefined, etag: string): boolean {
+  if (!header) return false
+  const strip = (t: string) => t.trim().replace(/^W\//i, '')
+  const target = strip(etag)
+  return header.split(',').some((t) => {
+    const v = t.trim()
+    return v === '*' || (v !== '' && strip(v) === target)
+  })
 }
 
 /**
@@ -245,7 +384,7 @@ async function handle(request: Request, url: URL, env: Env): Promise<Response> {
 
   // /storage/* は R2 から配信（run_worker_first で本 Worker に到達する）
   if (url.pathname === '/storage' || url.pathname.startsWith('/storage/')) {
-    return serveStorage(url.pathname, env)
+    return serveStorage(request, url.pathname, env)
   }
 
   // それ以外は静的アセット（SSG 出力）を配信

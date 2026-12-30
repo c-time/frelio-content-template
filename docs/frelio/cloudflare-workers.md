@@ -8,6 +8,7 @@
 - `wrangler.admin.toml` … 管理画面 Worker。`admin-worker/index.js`（`/api/*` ルーター：OAuth・ストレージ、`/storage/*`：R2 公開配信）＋ `[assets]`（SPA `admin/`、`not_found_handling="single-page-application"`）。`run_worker_first` は `["/api/*", "/storage/*"]`（本文インライン画像 `<img src="/storage/…">` を admin ドメインでも解決するため）。
 - `worker/` … コンテンツ Worker のソース（`index.ts` / `site-mode.ts`）。
 - `admin-worker/` … 管理画面 Worker のバンドル済み JS（npm 配布物・`update` で更新）。
+- `/storage/*`（どちらの Worker も）は `Range`（`bytes=a-b` / `a-` / `-n` の単一範囲 → 206・範囲外 → 416。複数範囲は全体を 200）と `If-None-Match`（ETag 一致 → 304）に対応し、`Accept-Ranges: bytes` を返す（iPhone の Safari は動画を Range で読む）。HEAD も同じヘッダーを返す。
 
 > 静的アセット配信は無料・無制限で、`/storage/*`・`/api/*` のみ Worker を経由する。`workers/` 配下（`file-upload`・`contact`・`scheduled-publish`・`file-delivery`）は従来どおり独立 Worker。デプロイは GitHub Actions が `wrangler deploy`（本番）/ `wrangler versions upload --preview-alias <branch>`（staging プレビュー）で行う。
 
