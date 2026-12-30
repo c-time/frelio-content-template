@@ -111,6 +111,7 @@ CSS/JS は固定のファイル名（`/common/styles/index.css` など）で出�
 - 実行されるのは staging・本番のビルド（GitHub Actions）。HTML の生成と `npm run build` の後に走る。
   差分ビルドで CSS だけ変えた場合も、その CSS を読む全ページの `?v=` が張り替わる。`npm run dev` では付かない。
 - 手元で確かめる: `npm run cache-bust:dry-run`（件数だけ表示）。`npm run cache-bust` は `public/` を書き換える。
+  package.json にこの npm script が無い古いサイトは `npx tsx scripts/cache-bust.ts --dry-run`（`frelio-cli update` は package.json を書き換えない）。
 - 止める: `frelio.build.json` に `{ "cacheBusting": false }`。このキーは、キーを知っている
   `scripts/lib/build-config.ts`（issue #447 以降）で使う（旧版は未知のキーとしてエラーにする）。
 - 書き換えるのは対象の属性値だけで、HTML のそれ以外のバイトは変えない。

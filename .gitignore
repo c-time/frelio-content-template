@@ -12,3 +12,4 @@ frelio-data/site/data/html-report.json
 
 # frelio-cli が上書きの前に退避したファイル（内容を書き戻したら削除する）
 *.frelio-bak
+*.frelio-bak.*

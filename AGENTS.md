@@ -199,6 +199,8 @@ npx @c-time/frelio-cli update     # CMS Admin バンドル更新
 npx @c-time/frelio-cli set-domain   # 公開後の URL/ドメイン変更（config.json + 派生ファイル一括再生成）
 ```
 
+`frelio-cli update` は `package.json` を書き換えない。上の npm script が無い古いサイトでは `npx tsx scripts/<ファイル>.ts` で直接実行するか、雛形の `package.json` から足す。
+
 ## dev ライブプレビュー
 
 `npm run dev` は gentl でオンザフライ描画するライブプレビュー（`vite-plugins/gentl-preview-plugin.ts`）。

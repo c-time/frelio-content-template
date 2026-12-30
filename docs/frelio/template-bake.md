@@ -52,7 +52,8 @@ LINE など一部のクローラーは、`<template>` の中の `<title>` / `<me
 - 本番デプロイ（`promote-production.yml`、直接デプロイ／予約反映の `_deploy.yml`、`rollback-production.yml`）が、
   デプロイの直前に `scripts/empty-template-content.ts` を実行する。手元では `npm run empty-templates:dry-run` で
   件数だけ確かめられる（`npm run empty-templates` は `public/` を書き換えるので、ローカルで試した後は
-  `npm run generate:html` で作り直す）。
+  `npm run generate:html` で作り直す）。package.json にこの npm script が無い古いサイトは
+  `npx tsx scripts/empty-template-content.ts --dry-run`（`frelio-cli update` は package.json を書き換えない）。
 - **中身が残るもの**: staging プレビュー・個人プレビュー（`staging-*`）・本番昇格用の artifact・差分ビルドのキャッシュ・
   bake（テンプレート自身）・`npm run dev`・管理画面のビジュアルエディタと記事プレビュー（どちらもリポジトリの
   テンプレートを読む）。staging で確認した内容と本番の違いは、template の中身の有無だけになる。
