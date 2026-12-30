@@ -15,16 +15,17 @@ import { parseArgs } from 'util'
 import {
   computeViewIndexUpsert,
   computeViewIndexRemoval,
-  computeDashboardMetadataOnSave,
-  computeDashboardMetadataOnDelete,
   rebuildAllIndexes,
   SITE_CONTENTS,
   ADMIN_CONTENT_TYPES,
+  DASHBOARD_METADATA_PATH,
   type ContentStorePort,
   type ContentData,
   type FileChange,
   type BasePath,
 } from '@c-time/frelio-content-ops'
+import type { DashboardMetadata } from '@c-time/frelio-types'
+import { recountContentTypeMetadata, type LastUpdated } from './lib/dashboard-metadata.js'
 
 const { values } = parseArgs({
   options: {
@@ -118,34 +119,8 @@ function applyFileChangesWithSuppress(changes: FileChange[]) {
   applyFileChanges(changes)
 }
 
-async function handleContentSave(event: ContentChangeEvent) {
-  const { basePath, contentTypeId, contentId } = event
-  const contentPath = `${SITE_CONTENTS}/${basePath}/${contentTypeId}/${contentId}.json`
-  const content = await store.readJson<ContentData>(contentPath)
-  if (!content) return
-
-  const viewChanges = await computeViewIndexUpsert(store, { basePath, contentTypeId, content })
-  const metaChange = await computeDashboardMetadataOnSave(store, {
-    contentTypeId, updatedBy: content.updatedBy,
-    oldStatus: null, newStatus: content.status,
-  })
-  applyFileChangesWithSuppress([...viewChanges, metaChange])
-  logInfo(`Content saved: ${basePath}/${contentTypeId}/${contentId}`)
-}
-
-async function handleContentDelete(event: ContentChangeEvent) {
-  const { basePath, contentTypeId, contentId } = event
-  const viewChanges = await computeViewIndexRemoval(store, { basePath, contentTypeId, contentId })
-  const metaChange = await computeDashboardMetadataOnDelete(store, {
-    contentTypeId, deletedBy: 'unknown', deletedStatus: 'draft' as ContentData['status'],
-  })
-  applyFileChangesWithSuppress([...viewChanges, metaChange])
-  logInfo(`Content deleted: ${basePath}/${contentTypeId}/${contentId}`)
-}
-
-async function handleViewsChange(event: ViewsChangeEvent) {
-  const { contentTypeId } = event
-  logInfo(`Views changed for: ${contentTypeId}, rebuilding indexes...`)
+/** コンテンツタイプの全コンテンツ（published / private）を読む */
+async function loadAllContent(contentTypeId: string): Promise<{ basePath: BasePath; content: ContentData }[]> {
   const allContent: { basePath: BasePath; content: ContentData }[] = []
   for (const basePath of ['published', 'private'] as const) {
     const dir = `${SITE_CONTENTS}/${basePath}/${contentTypeId}`
@@ -156,6 +131,58 @@ async function handleViewsChange(event: ViewsChangeEvent) {
       if (content) allContent.push({ basePath, content })
     }
   }
+  return allContent
+}
+
+/**
+ * ダッシュボードメタデータを、そのタイプの実際のファイルから数え直す（Issue #495）。
+ * 監視では変更前の状態（新規か上書きか・削除前の status）が分からないため、増減で足し引きせず数え直す。
+ * 既存の _dashboard.json が壊れているときは書かない（他のタイプの集計と seqCounter を消さないため）。
+ */
+async function recountMetadata(contentTypeId: string, lastUpdated: LastUpdated): Promise<FileChange[]> {
+  const existing = await store.readJson<DashboardMetadata>(DASHBOARD_METADATA_PATH)
+  if (existing === null && existsSync(DASHBOARD_METADATA_PATH)) {
+    console.error(`${DASHBOARD_METADATA_PATH} を JSON として読めないため、ダッシュボードの集計は更新しません`)
+    return []
+  }
+  const contents = (await loadAllContent(contentTypeId)).map(({ content }) => content)
+  const next: DashboardMetadata = {
+    ...existing,
+    contentTypes: {
+      ...existing?.contentTypes,
+      [contentTypeId]: recountContentTypeMetadata(existing?.contentTypes?.[contentTypeId], contents, lastUpdated),
+    },
+  }
+  return [{ path: DASHBOARD_METADATA_PATH, content: JSON.stringify(next, null, 2) }]
+}
+
+async function handleContentSave(event: ContentChangeEvent) {
+  const { basePath, contentTypeId, contentId } = event
+  const contentPath = `${SITE_CONTENTS}/${basePath}/${contentTypeId}/${contentId}.json`
+  const content = await store.readJson<ContentData>(contentPath)
+  if (!content) return
+
+  const viewChanges = await computeViewIndexUpsert(store, { basePath, contentTypeId, content })
+  const metaChanges = await recountMetadata(contentTypeId, {
+    at: new Date().toISOString(),
+    by: content.updatedBy,
+  })
+  applyFileChangesWithSuppress([...viewChanges, ...metaChanges])
+  logInfo(`Content saved: ${basePath}/${contentTypeId}/${contentId}`)
+}
+
+async function handleContentDelete(event: ContentChangeEvent) {
+  const { basePath, contentTypeId, contentId } = event
+  const viewChanges = await computeViewIndexRemoval(store, { basePath, contentTypeId, contentId })
+  const metaChanges = await recountMetadata(contentTypeId, { at: new Date().toISOString(), by: 'unknown' })
+  applyFileChangesWithSuppress([...viewChanges, ...metaChanges])
+  logInfo(`Content deleted: ${basePath}/${contentTypeId}/${contentId}`)
+}
+
+async function handleViewsChange(event: ViewsChangeEvent) {
+  const { contentTypeId } = event
+  logInfo(`Views changed for: ${contentTypeId}, rebuilding indexes...`)
+  const allContent = await loadAllContent(contentTypeId)
   const changes = await rebuildAllIndexes(store, { contentTypeId, allContent })
   applyFileChangesWithSuppress(changes)
   logInfo(`Rebuilt ${changes.length} index file(s) for ${contentTypeId}`)

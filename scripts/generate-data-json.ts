@@ -22,9 +22,11 @@ import {
   pickSiteConfig,
   type GenerateDataJsonOptions,
 } from '@c-time/frelio-data-json-generator'
+import { execFileSync } from 'child_process'
 import { readFileSync, writeFileSync, mkdirSync, existsSync, unlinkSync } from 'fs'
 import { dirname, join } from 'path'
 import { parseArgs } from 'util'
+import { missingDiffRangeRefs } from './lib/diff-range.js'
 
 const { values } = parseArgs({
   options: {
@@ -64,6 +66,8 @@ async function main(): Promise<void> {
 
   if (!existsSync(DEPENDENCY_MAP_PATH)) {
     console.error(`Dependency map not found: ${DEPENDENCY_MAP_PATH}`)
+    // 依存マップは生成物（git 管理外）なので、clone 直後には無い（Issue #495）
+    console.error('先に `npm run generate:dep-map`（依存マップの生成）を実行してください。')
     process.exit(1)
   }
   const dependencyMap = JSON.parse(readFileSync(DEPENDENCY_MAP_PATH, 'utf-8'))
@@ -75,6 +79,23 @@ async function main(): Promise<void> {
       siteConfig = pickSiteConfig(JSON.parse(readFileSync(SITE_CONFIG_PATH, 'utf-8')))
     } catch (error) {
       console.warn(`Failed to read ${SITE_CONFIG_PATH}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  // 差分の基準（既定 origin/main）が無い（clone 直後・main 未 push 等）ときは、git のエラーで落とさず
+  // フルビルドに切り替える（Issue #495）
+  if (!options.fullRebuild) {
+    const missing = missingDiffRangeRefs(values['diff-range']!, (ref) => {
+      try {
+        execFileSync('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { stdio: 'ignore' })
+        return true
+      } catch {
+        return false
+      }
+    })
+    if (missing.length > 0) {
+      console.warn(`差分の基準 ${missing.join(', ')} が見つからないため、フルビルドにします（--diff-range で基準を指定できます）`)
+      options.fullRebuild = true
     }
   }
 

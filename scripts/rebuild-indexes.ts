@@ -11,7 +11,6 @@ import { dirname } from 'path'
 import { parseArgs } from 'util'
 import {
   rebuildAllIndexes,
-  calcMetadataOnSave,
   SITE_CONTENTS,
   CONTENT_TYPE_LIST_PATH,
   DASHBOARD_METADATA_PATH,
@@ -21,6 +20,7 @@ import {
   type BasePath,
 } from '@c-time/frelio-content-ops'
 import type { DashboardMetadata } from '@c-time/frelio-types'
+import { rebuildDashboardMetadata, type ContentForMetadata } from './lib/dashboard-metadata.js'
 
 const { values } = parseArgs({
   options: {
@@ -67,8 +67,14 @@ async function main() {
   logInfo(`Content types: ${contentTypeIds.join(', ')}`)
 
   const allChanges: FileChange[] = []
-  let dashboardMetadata: DashboardMetadata = { contentTypes: {} }
-  const now = new Date().toISOString()
+  // Issue #495: 既存の _dashboard.json を土台に数え直す（seqCounter＝管理番号の採番を消さない・件数 0 のタイプも残す）
+  const existingMetadata = await store.readJson<DashboardMetadata>(DASHBOARD_METADATA_PATH)
+  if (existingMetadata === null && existsSync(DASHBOARD_METADATA_PATH)) {
+    // 壊れた _dashboard.json を空として作り直すと seqCounter が消えるため止める（直してから再実行）
+    console.error(`${DASHBOARD_METADATA_PATH} を JSON として読めません。内容を直してから再実行してください。`)
+    process.exit(1)
+  }
+  const perType: { contentTypeId: string; contents: ContentForMetadata[] }[] = []
 
   for (const contentTypeId of contentTypeIds) {
     const allContent: { basePath: BasePath; content: ContentData }[] = []
@@ -84,13 +90,9 @@ async function main() {
     logInfo(`${contentTypeId}: ${allContent.length} content(s) found`)
     const indexChanges = await rebuildAllIndexes(store, { contentTypeId, allContent })
     allChanges.push(...indexChanges)
-    for (const { content } of allContent) {
-      dashboardMetadata = calcMetadataOnSave(
-        dashboardMetadata, contentTypeId, content.updatedBy,
-        null, content.status, now,
-      )
-    }
+    perType.push({ contentTypeId, contents: allContent.map(({ content }) => content) })
   }
+  const dashboardMetadata = rebuildDashboardMetadata(existingMetadata, perType)
 
   allChanges.push({
     path: DASHBOARD_METADATA_PATH,
