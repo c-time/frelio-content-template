@@ -162,6 +162,33 @@ LINE など一部のクローラーは、`<template>` の中の `<title>` / `<me
 一覧レシピの `customFields` は**各アイテムに**適用されるもので、ページ全体の値（canonical 用の絶対 URL）は作れない。
 一覧ページの canonical / og:url が必要なら、当面は本番 URL を静的に書く。
 
+## 更新日（article:modified_time）と sitemap.xml の lastmod
+
+`sitemap.xml` の `<lastmod>` は、ページの `<head>` にある更新日の meta から作られる。**meta が無いページには lastmod が出ない**
+（ビルドした時刻や Git の記録は使わない。記事を直していないのに日付だけ新しくなるのを避けるため）。
+
+- 読む meta: `<meta property="article:modified_time" content="…">`（Open Graph の article の項目。`og:type` が `article` のページ用）。
+- 値は ISO 8601。日付だけ（`2026-06-01`）か、オフセットつきの日時（`2026-06-01T23:05:09+09:00`）。
+  時刻があってオフセットが無い値は日付だけに丸める。日時として読めない値は無視する（lastmod を出さない）。
+- 雛形の記事詳細（`news/_detail/index.html`）には入っている。データの `updatedAt`（記事を最後に保存した日時。保存タイムゾーンつき）を
+  そのままバインドしているので、レシピの変更は要らない。
+
+```html
+<template data-gen-scope="" data-gen-insert-before="">
+  <meta property="og:type" content="article">
+  <meta property="article:modified_time" data-gen-if="updatedAt" data-gen-attrs="content:updatedAt" content="2026-01-01T09:00:00+09:00">
+</template>
+```
+
+- ほかの detail レシピのテンプレートにも同じ 1 行を足せば lastmod が出る（detail のデータには必ず `updatedAt` がある）。
+- 見た目の変更だけなど「更新日を進めたくない保存」と区別したいときは、コンテンツタイプに日付のフィールド（例 `modifiedDate`）を作り、
+  レシピの customField で `{ "field": "modifiedTime", "source": "{$this.modifiedDate}", "type": "date", "format": "YYYY-MM-DD[T]HH:mm:ssZ" }`
+  のように整形して、`updatedAt` の代わりにバインドする。
+- **static レシピのページでは `{$this.updatedAt}` を使わない。** static には記事が無く、customField で `{$this.updatedAt}` を参照すると
+  ビルドした時刻になる（ビルドのたびに変わる）。固定ページに lastmod を出したいときは、テンプレートに日付を直接書く
+  （内容を直したときに手で書き換える）。
+- template の中のダミーの値は読まれない（読むのは描画結果だけ）。
+
 ## 雛形のサイト名「Frelio Demo」を書き換える
 
 雛形の静的な `<title>` / `description` / `og:*`（`index.html`・`about/index.html`・`news/index.html`・`faq/index.html`・

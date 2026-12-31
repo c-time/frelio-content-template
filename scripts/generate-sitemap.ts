@@ -6,6 +6,10 @@
  * 一覧のページ送りのページ（ページネーション付き list レシピの 2 ページ目以降。例 /news/page/2.html）も
  * 既定で除外する（入口の 1 ページ目は載せる）。--include-paged-lists / SITEMAP_INCLUDE_PAGED_LISTS=1 で載せる。
  *
+ * lastmod はページ内の更新日の meta（<meta property="article:modified_time">）から取る。meta が無いページ・
+ * 値が日時として読めないページには lastmod を出さない（ビルドした時刻や Git の記録は使わない。issue #495）。
+ * 更新日はテンプレートがデータから書き出す（docs/frelio/page-meta.md）。
+ *
  * 基準 URL の優先順: --base-url > 環境変数 SITE_BASE_URL > admin/config.json の productionUrl。
  * 本番向けのデプロイ（promote-production / _deploy）が自動で実行する（staging プレビューでは生成しない）。
  *
@@ -15,7 +19,6 @@
  * npx tsx scripts/generate-sitemap.ts --include-paged-lists # 一覧の 2 ページ目以降も載せる
  */
 
-import { execSync } from 'child_process'
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'fs'
 import { dirname, join, resolve } from 'path'
 import { fileURLToPath } from 'url'
@@ -151,20 +154,79 @@ export function hasNoindexMeta(html: string): boolean {
     || /<meta\s[^>]*content\s*=\s*["'][^"']*noindex[^"']*["'][^>]*name\s*=\s*["']robots["'][^>]*>/i.test(html)
 }
 
-function hasNoindex(htmlPath: string): boolean {
-  return hasNoindexMeta(readFileSync(htmlPath, 'utf-8'))
+/** lastmod に使う更新日の meta（property / name のどちらでも可）。先に書いたものを優先はせず、一番新しい日時を使う */
+const MODIFIED_META_KEYS = ['article:modified_time']
+
+/** 入れ子も含めて <template>…</template> を取り除く（中身はダミー。描画結果は template の外に出る） */
+function stripTemplates(html: string): string {
+  const tagRe = /<template\b[^>]*>|<\/template\s*>/gi
+  let out = ''
+  let depth = 0
+  let last = 0
+  let match: RegExpExecArray | null
+  while ((match = tagRe.exec(html)) !== null) {
+    const isClose = match[0][1] === '/'
+    if (!isClose) {
+      if (depth === 0) out += html.slice(last, match.index)
+      depth++
+    } else if (depth > 0) {
+      depth--
+      if (depth === 0) last = match.index + match[0].length
+    }
+  }
+  return depth === 0 ? out + html.slice(last) : out
 }
 
-function getLastmod(filePath: string): string | null {
-  try {
-    const result = execSync(`git log -1 --format=%aI -- "${filePath}"`, {
-      encoding: 'utf-8',
-      stdio: ['pipe', 'pipe', 'pipe'],
-    }).trim()
-    return result || null
-  } catch {
-    return null
+function readAttr(tag: string, name: string): string | null {
+  const match = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(tag)
+  return match ? (match[1] ?? match[2] ?? match[3] ?? '') : null
+}
+
+/**
+ * 日時の文字列を sitemap の lastmod（W3C Datetime）として出せる形に整える。読めない値は null。
+ * - 日付だけ（YYYY-MM-DD）はそのまま
+ * - 日時＋オフセット（Z / ±hh:mm / ±hhmm）は秒未満を落とし、オフセットを ±hh:mm にそろえる
+ * - 時刻があるのにオフセットが無い値は、日付だけにする（オフセットの無い時刻は検索エンジンが無効として扱うため）
+ */
+export function toLastmod(value: string): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?)?$/i.exec(value.trim())
+  if (!match) return null
+  const [, y, mo, d, h, mi, sec, offset] = match
+  const date = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d)))
+  if (date.getUTCFullYear() !== Number(y) || date.getUTCMonth() !== Number(mo) - 1 || date.getUTCDate() !== Number(d)) return null
+  const day = `${y}-${mo}-${d}`
+  if (h === undefined) return day
+  if (Number(h) > 23 || Number(mi) > 59 || (sec !== undefined && Number(sec) > 59)) return null
+  if (offset === undefined) return day
+  let tz = 'Z'
+  if (offset.toUpperCase() !== 'Z') {
+    const digits = offset.replace(':', '')
+    if (Number(digits.slice(1, 3)) > 14 || Number(digits.slice(3, 5)) > 59) return null
+    tz = `${digits.slice(0, 3)}:${digits.slice(3, 5)}`
   }
+  return `${day}T${h}:${mi}${sec !== undefined ? `:${sec}` : ''}${tz}`
+}
+
+function lastmodToTime(lastmod: string): number {
+  return Date.parse(lastmod.length === 10 ? `${lastmod}T00:00:00Z` : lastmod)
+}
+
+/**
+ * ページの HTML から更新日を読む（<head> の <meta property="article:modified_time" content="…">）。
+ * template の中（ダミー）とコメントの中は読まない。複数あれば一番新しい日時。無い・読めないときは null。
+ */
+export function readPageModified(html: string): string | null {
+  const headMatch = /<head\b[^>]*>([\s\S]*?)<\/head\s*>/i.exec(html.replace(/<!--[\s\S]*?-->/g, ''))
+  if (!headMatch) return null
+  const head = stripTemplates(headMatch[1])
+  let newest: string | null = null
+  for (const tag of head.match(/<meta\b[^>]*>/gi) ?? []) {
+    const key = (readAttr(tag, 'property') ?? readAttr(tag, 'name') ?? '').trim().toLowerCase()
+    if (!MODIFIED_META_KEYS.includes(key)) continue
+    const lastmod = toLastmod(readAttr(tag, 'content') ?? '')
+    if (lastmod && (newest === null || lastmodToTime(lastmod) > lastmodToTime(newest))) newest = lastmod
+  }
+  return newest
 }
 
 /** ディレクトリの index.html とファイルベースの詳細（news/foo.html 等）の *.html をすべて集める */
@@ -215,8 +277,9 @@ export function buildSitemapXml(entries: Map<string, UrlEntry>): string {
 }
 
 function createEntry(baseUrl: string, htmlPath: string): UrlEntry | null {
-  if (hasNoindex(htmlPath)) return null
-  return { loc: baseUrl + htmlPathToUrlPath(htmlPath), lastmod: getLastmod(htmlPath) }
+  const html = readFileSync(htmlPath, 'utf-8')
+  if (hasNoindexMeta(html)) return null
+  return { loc: baseUrl + htmlPathToUrlPath(htmlPath), lastmod: readPageModified(html) }
 }
 
 function main(): void {
@@ -269,6 +332,7 @@ function main(): void {
 
   if (logLevel !== 'quiet') {
     console.log(`Total URLs: ${entries.size}`)
+    console.log(`With lastmod: ${[...entries.values()].filter((e) => e.lastmod).length}（ページ内の article:modified_time から）`)
     if (pagedExcluded > 0) console.log(`Excluded paged list pages: ${pagedExcluded}（--include-paged-lists で載せる）`)
     console.log(`Output: ${OUTPUT_PATH}`)
   }

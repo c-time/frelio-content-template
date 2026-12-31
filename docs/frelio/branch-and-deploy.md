@@ -117,6 +117,8 @@ CI のビルドは前回の出力を復元し、`frelio-data/site/data/_dependen
   ローカルでは `npm run generate:sitemap`（`productionUrl` を自動で読む）/ `--base-url` / `SITE_BASE_URL` で上書き可。
 - 対象は `public/` 配下の `index.html`（ディレクトリ URL）とファイルベースの詳細 `*.html`（例 `/news/foo.html`）。
   `<meta name="robots" content="noindex">` のページ（404 等）は除外する。URL は出力どおり（`.html` 付きのまま）。
+- **`<lastmod>` はページ内の更新日の meta（`article:modified_time`）から作る。** meta が無いページには出さない
+  （ビルドした時刻や Git の記録は使わない）。雛形の記事詳細には入っている。足し方は `docs/frelio/page-meta.md`。
 - **一覧のページ送りのページ（2 ページ目以降）は載せない。** ビルドレシピ（`frelio-data/admin/recipes/build-data-recipe.json`）の
   ページネーション付き list の `outputPath`（例 `news/page/{$page}.json`）に一致する HTML（例 `/news/page/2.html`）を除外する。
   入口の 1 ページ目（`pagination.startPath` の `/news/` 等。`startPath` が無い list ではパターンの 1 ページ目）は載せる。
