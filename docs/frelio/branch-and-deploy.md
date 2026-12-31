@@ -118,8 +118,9 @@ CI のビルドは前回の出力を復元し、`frelio-data/site/data/_dependen
 - 対象は `public/` 配下の `index.html`（ディレクトリ URL）とファイルベースの詳細 `*.html`（例 `/news/foo.html`）。
   `<meta name="robots" content="noindex">` のページ（404 等）は除外する。URL は出力どおり（`.html` 付きのまま）。
 - **`<lastmod>` はページ内の meta から作る。** 更新日（`article:modified_time`）を第一に使い、更新日が無いページだけ
-  公開日（`article:published_time`）を使う。どちらも無いページには出さない（ビルドした時刻や Git の記録は使わない）。
-  雛形の記事詳細には両方入っている。足し方は `docs/frelio/page-meta.md`。
+  公開日（`article:published_time`）を使う。記事以外のページ（トップ・一覧・固定ページ）は `dcterms.modified` を読む。
+  どれも無いページには出さない（ビルドした時刻や Git の記録は使わない）。
+  雛形では記事詳細とトップに入っている。足し方は `docs/frelio/page-meta.md`。
 - **一覧のページ送りのページ（2 ページ目以降）は載せない。** ビルドレシピ（`frelio-data/admin/recipes/build-data-recipe.json`）の
   ページネーション付き list の `outputPath`（例 `news/page/{$page}.json`）に一致する HTML（例 `/news/page/2.html`）を除外する。
   入口の 1 ページ目（`pagination.startPath` の `/news/` 等。`startPath` が無い list ではパターンの 1 ページ目）は載せる。

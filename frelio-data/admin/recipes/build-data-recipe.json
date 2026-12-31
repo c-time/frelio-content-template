@@ -84,6 +84,7 @@
           "sort": { "field": "publishDate", "direction": "desc" },
           "listFields": ["slug", "title", "excerpt", "eyecatch", "publishDate"],
           "customFields": [
+            { "field": "publishedTime", "source": "{$this.publishDate}", "type": "date", "format": "YYYY-MM-DD[T]HH:mm:ssZ" },
             { "field": "publishDate", "source": "{$this.publishDate}", "type": "date", "format": "YYYY-MM-DD" },
             { "field": "href", "source": "/news/{$this.slug}/", "type": "string" }
           ]

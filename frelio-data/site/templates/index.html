@@ -15,6 +15,12 @@
     <meta property="og:url" data-gen-if="site.url" data-gen-attrs="content:canonicalUrl" content="https://example.com/">
     <meta property="og:site_name" data-gen-if="site.title" data-gen-attrs="content:site.title" content="サイト名">
   </template>
+  <!-- ページの更新日（sitemap.xml の lastmod の元。docs/frelio/page-meta.md）。トップは新しい記事が載ったときに変わるので、
+       載っている記事の先頭（並び順と同じ publishDate が一番新しい記事）の公開日を書き出す。記事が 1 件も無ければ出さない。 -->
+  <template data-gen-scope="" data-gen-if="latestNews.length" data-gen-insert-before="">
+    <link rel="schema.dcterms" href="http://purl.org/dc/terms/">
+    <meta name="dcterms.modified" data-gen-if="latestNews.0.publishedTime" data-gen-attrs="content:latestNews.0.publishedTime" content="2026-01-01T09:00:00+09:00">
+  </template>
   <link rel="stylesheet" href="/styles/index.css">
   <script type="module" src="/scripts/index.js"></script>
 </head>

@@ -199,9 +199,47 @@ LINE など一部のクローラーは、`<template>` の中の `<title>` / `<me
 - 見た目の変更だけなど「更新日を進めたくない保存」と区別したいときは、コンテンツタイプに日付のフィールド（例 `modifiedDate`）を作り、
   `publishedTime` と同じ書式の customField で整形して、`updatedAt` の代わりにバインドする。
 - **static レシピのページでは `{$this.updatedAt}` を使わない。** static には記事が無く、customField で `{$this.updatedAt}` を参照すると
-  ビルドした時刻になる（ビルドのたびに変わる）。固定ページに lastmod を出したいときは、テンプレートに日付を直接書く
-  （内容を直したときに手で書き換える）。
+  ビルドした時刻になる（ビルドのたびに変わる）。固定ページは下の `dcterms.modified` で日付を直接書く。
 - template の中のダミーの値は読まれない（読むのは描画結果だけ）。
+
+### 記事以外のページ（トップ・一覧・固定ページ）の更新日: dcterms.modified
+
+`article:*` は記事ページ（`og:type` が `article`）用の項目なので、記事以外のページでは Dublin Core の `dcterms.modified`
+（「リソースが変更された日」）を使う。`sitemap.xml` はこれも lastmod として読む
+（優先順は 記事の更新日 → `dcterms.modified` → 記事の公開日。`og:updated_time` は Open Graph の仕様に無いので読まない）。
+`<link rel="schema.dcterms" …>` は `dcterms.` という接頭辞の宣言で、meta とセットで書く。
+
+- **トップ**: 雛形に入っている。載っている記事の先頭（並び順と同じ `publishDate` が一番新しい記事）の公開日を書き出す。
+  記事が 1 件も無ければ meta ごと出ない。値はレシピの `latestNews` の customField `publishedTime`（記事詳細と同じ書式）。
+
+```html
+<template data-gen-scope="" data-gen-if="latestNews.length" data-gen-insert-before="">
+  <link rel="schema.dcterms" href="http://purl.org/dc/terms/">
+  <meta name="dcterms.modified" data-gen-if="latestNews.0.publishedTime" data-gen-attrs="content:latestNews.0.publishedTime" content="2026-01-01T09:00:00+09:00">
+</template>
+```
+
+- **一覧**: 雛形には入れていない。入れたいときは、list レシピの `customFields` に `publishedTime` を足し
+  （`publishDate` を整形する customField より前）、一覧のテンプレートの `<head>` に同じ形で書く（配列の名前は `items`）。
+  先頭の記事の日時なので、古い記事を直しただけでは進まない。ページ送りの 2 ページ目以降は sitemap に載らないので影響しない。
+
+```json
+{ "field": "publishedTime", "source": "{$this.publishDate}", "type": "date", "format": "YYYY-MM-DD[T]HH:mm:ssZ" }
+```
+
+```html
+<template data-gen-scope="" data-gen-if="items.length" data-gen-insert-before="">
+  <link rel="schema.dcterms" href="http://purl.org/dc/terms/">
+  <meta name="dcterms.modified" data-gen-if="items.0.publishedTime" data-gen-attrs="content:items.0.publishedTime" content="2026-01-01T09:00:00+09:00">
+</template>
+```
+
+- **固定ページ**: 日付をテンプレートに直接書く（内容を直したときに手で書き換える）。
+
+```html
+<link rel="schema.dcterms" href="http://purl.org/dc/terms/">
+<meta name="dcterms.modified" content="2026-04-01">
+```
 
 ## 雛形のサイト名「Frelio Demo」を書き換える
 

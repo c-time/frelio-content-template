@@ -6,8 +6,9 @@
  * 一覧のページ送りのページ（ページネーション付き list レシピの 2 ページ目以降。例 /news/page/2.html）も
  * 既定で除外する（入口の 1 ページ目は載せる）。--include-paged-lists / SITEMAP_INCLUDE_PAGED_LISTS=1 で載せる。
  *
- * lastmod はページ内の meta から取る。更新日（<meta property="article:modified_time">）を第一に使い、
- * 更新日が無いページだけ公開日（article:published_time）を使う（優先順は LASTMOD_META_PRIORITY）。
+ * lastmod はページ内の meta から取る。記事は更新日（<meta property="article:modified_time">）を第一に使い、
+ * 更新日が無いページだけ公開日（article:published_time）を使う。記事以外のページ（トップ・一覧・固定ページ）は
+ * <meta name="dcterms.modified"> を読む（優先順は LASTMOD_META_PRIORITY）。
  * どちらも無い・値が日時として読めないページには lastmod を出さない（ビルドした時刻や Git の記録は使わない。issue #495）。
  * 日時はテンプレートがデータから書き出す（docs/frelio/page-meta.md）。
  *
@@ -159,9 +160,11 @@ export function hasNoindexMeta(html: string): boolean {
  * lastmod に使う meta（property / name のどちらでも可）と、その優先順。**優先順を変えるのはここだけ。**
  * 先頭から順に見て、読める値がある最初のものを使う（同じ meta が複数あれば一番新しい日時）。
  * - article:modified_time … 記事が最後に変更された日時（lastmod の意味＝「ページが最後に変更された日」と同じ）
- * - article:published_time … 記事が最初に公開された日時（更新日が無いページだけ、代わりに使う）
+ * - dcterms.modified … ページが変更された日（Dublin Core の用語。記事以外のページ＝トップ・一覧・固定ページ用）
+ * - article:published_time … 記事が最初に公開された日時（変更された日が無いページだけ、代わりに使う）
+ * 記事ページ（article:* だけを書くページ）は「更新日 → 公開日」の順のまま。
  */
-export const LASTMOD_META_PRIORITY: readonly string[] = ['article:modified_time', 'article:published_time']
+export const LASTMOD_META_PRIORITY: readonly string[] = ['article:modified_time', 'dcterms.modified', 'article:published_time']
 
 /** 入れ子も含めて <template>…</template> を取り除く（中身はダミー。描画結果は template の外に出る） */
 function stripTemplates(html: string): string {
