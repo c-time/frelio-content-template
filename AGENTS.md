@@ -73,6 +73,8 @@ CMS 管理画面・デプロイ関連（`admin/`（SPA）, `admin-worker/`（バ
 - 未入力がありうる配列の `data-gen-repeat` は、その `<template>` 自身に `data-gen-if` を付ける（付けないと配列でないとき警告が出る。未定義・`null`・空配列は `data-gen-if` で偽）→ `docs/frelio/gentl-if-and-repeat.md`
 - `_parts/*.htm`（head/header/footer）を変更したら **`npm run bake`** で全ページへ伝播させる。file:// で
   クローム＋実データを確認するのは bake 後。スタイル込みの確認は `npm run dev`。
+- 焼き込みは **`npm run bake` に任せる**（焼き込みのコミットまで作る）。焼き込みを手でコミットしない・本文の直しと焼き込みを 1 つのコミットに混ぜない（テンプレートの履歴がページの更新日になるため）。
+- テンプレートの誤字直しなど、ページの更新日に数えたくないコミットには、メッセージの最後の段落にトレーラー `Frelio-Lastmod: skip` を付ける（`docs/frelio/page-meta.md`）。
 - 詳細 → `docs/frelio/template-bake.md`・[テンプレート規約](#テンプレート規約)
 
 ### 2. コンテンツに画像／ファイルを入れるとき（R2 登録）
@@ -183,7 +185,7 @@ npm run build              # 静的アセットコピー + SCSS/TS ビルド（�
 npm run generate           # data-json 生成（差分ビルド）
 npm run generate:full      # data-json 生成（フルリビルド）
 npm run generate:html      # HTML 生成（data-json → public/）
-npm run bake               # テンプレ焼き込み（include/repeat を解決しテンプレ自身へ書き戻し）
+npm run bake               # テンプレ焼き込み（include/repeat を解決しテンプレ自身へ書き戻し → 差分をコミット。push はしない）
 npm run validate:schema    # JSON 構造の検証（content_types/ui/views/recipe/contents が型に合うか・レシピの未知キーは warn、--strict で error）
 npm run validate:content   # コンテンツ画像参照の検証（R2 生キー形式か・プレースホルダ流用がないか）
 npm run validate:templates # テンプレートの検証（html フィールドを data-gen-text で出していないか・data-gen-insert-before の付け忘れ・雛形のサイト名の残り）

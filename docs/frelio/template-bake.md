@@ -11,11 +11,28 @@
 
 ```bash
 npm run generate     # 先に data-json を生成（bake はこれを入力にする）
-npm run bake         # テンプレを焼き込み（パーツ変更後に実行して全ページへ伝播）
+npm run bake         # テンプレを焼き込み、差分があればコミットまで作る（パーツ変更後に実行して全ページへ伝播。push はしない）
+npm run bake -- --no-commit  # 焼き込むだけでコミットしない（確認用。npm run bake:no-commit も同じ）
 npm run bake:dry-run # 書き込まず結果のみ確認
 npm run bake:check   # 冪等性検証（焼き込みが最新でなければ非0終了）
 ```
 
+- **焼き込みはコミットまで込み**（issue #495）: テンプレートの変更履歴はページの更新日（`templateModifiedTime`・
+  [page-meta.md](./page-meta.md)）になる。焼き込みで更新日が進まないよう、`npm run bake` は焼き込みの差分を
+  **目印 `Frelio-Lastmod: skip` つきのコミット**にする（メッセージは `chore: テンプレートを焼き込み`）。
+  - 焼き込む前に止まる（終了コード 1・テンプレートは変えない）: テンプレートのフォルダ（`frelio-data/site/templates/`）に
+    **焼き込み以外の未コミットの変更**（ステージ済み・未ステージ・未追跡のファイル）があるとき（対象のファイルを一覧で出す。
+    先にコミットするか取り消してから `npm run bake` をやり直す）／git の作者（`user.name`・`user.email`）が未設定のとき。
+    判定の範囲はテンプレートのフォルダだけ（ほかの場所の変更は見ない）。
+  - コミットに入るのはテンプレートのフォルダの変わったファイルだけ（ほかの場所でステージ済みの変更は巻き込まず、ステージに残る）。
+    差分が無ければコミットしない。**push はしない**（終わりにコミットの短いハッシュを出すので、確かめて自分で push する）。
+  - `--no-commit` は従来どおり書き込むだけ（未コミットの変更も調べない）。`--dry-run`・`--check` は git に触れない。
+    git リポジトリでないときは書き込むだけ（その旨を 1 行出す）。
+  - **既存サイトの `npm run bake` もこの動きになる**（package.json の `bake` は引数なしでスクリプトを呼ぶだけなので、
+    `frelio-cli update` でスクリプトを上げると既定がコミットまでになる）。`bake:no-commit` の npm script は新規サイトの
+    package.json にだけある（既存サイトは `npm run bake -- --no-commit`）。
+  - 本文の直しと焼き込みを 1 つのコミットに混ぜない・焼き込みを手でコミットしない（混ぜると、本文の直しの日付が
+    数えられない／焼き込みの日付が数えられる）。手でコミットしてしまったら、次の本文の直しで日付は正しく戻る。
 - **bake:check はビルド・デプロイを止めない**: CI（staging のビルド・直接デプロイ／予約反映）でも実行するが、
   `admin/config.json` の `buildChecks` に関係なく警告どまり（`docs/frelio/branch-and-deploy.md`）。
   `npm run check` の中でも `--warn-only` 付きで呼ぶので、警告を標準エラーに出して validate まで進む。
@@ -89,14 +106,14 @@ LINE など一部のクローラーは、`<template>` の中の `<title>` / `<me
 `frelio init` 直後の雛形はこの状態になりやすい。
 
 エディタは未 bake の include を検知すると、画面上部に「未 bake」の案内を出す。出たら
-`npm run generate && npm run bake` を実行してコミットし、`develop` へ push する（エディタは `develop` の
+`npm run generate && npm run bake` を実行し（焼き込みのコミットまで作られる）、`develop` へ push する（エディタは `develop` の
 テンプレートを読む）。
 
 同じ場所に、CSS を読み込めないときの案内も出る。切り分けは次のとおり。
 
 | 症状 | 一次原因 | 直し方 |
 |---|---|---|
-| 共通の CSS・ヘッダー・フッターだけ出ない | 未 bake | `npm run generate && npm run bake` → コミット |
+| 共通の CSS・ヘッダー・フッターだけ出ない | 未 bake | `npm run generate && npm run bake`（コミットまで作られる）→ push |
 | CSS が全部出ない | プレビューのベース URL が未設定／不達 | 管理画面「基本設定」→「テンプレートプレビュー ベースURL」に staging の URL |
 | 一部の CSS だけ出ない | その CSS が staging に未反映／パス誤り | staging へ反映する・パスを直す |
 
@@ -112,4 +129,5 @@ LINE など一部のクローラーは、`<template>` の中の `<title>` / `<me
 - YouTube の埋め込みは、動画のサムネイル表示に置き換わる（プレビューでは再生できない）。表示だけの置き換えで、テンプレートや本文には保存されない
 - 外部の CSS・JS・フォント・fetch の読み込みは、これまでどおり staging の URL から行われる
 
-> CLI からも実行できる: `npx @c-time/frelio-cli bake`（既存サイト向け。雛形の `npm run bake` と同一処理）。
+> CLI からも実行できる: `npx @c-time/frelio-cli bake`（既存サイト向け。雛形の `npm run bake` と同じく、既定でコミットまで作る。
+> `--no-commit` で書き込むだけ）。

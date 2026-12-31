@@ -172,7 +172,8 @@ LINE など一部のクローラーは、`<template>` の中の `<title>` / `<me
 | `article:modified_time` | 記事が最後に変更された日時 | データの `updatedAt`（記事を最後に保存した日時。保存タイムゾーンつき） |
 
 `sitemap.xml` の `<lastmod>` は「ページが最後に変更された日」を伝える欄なので、**更新日を第一に使い、更新日が無いページだけ公開日を使う**。
-**どちらも無いページには lastmod が出ない**（ビルドした時刻や Git の記録は使わない。記事を直していないのに日付だけ新しくなるのを避けるため）。
+**どちらも無いページには lastmod が出ない**（sitemap はビルドした時刻や Git の記録を直接は使わない。読むのはページの meta だけ。
+記事を直していないのに日付だけ新しくなるのを避けるため）。テンプレートの変更履歴は、ビルドがページの meta に書き出す（下の「テンプレートの日付」）。
 優先順は `scripts/generate-sitemap.ts` の `LASTMOD_META_PRIORITY` の 1 か所で決めている。
 
 - 値は ISO 8601。日付だけ（`2026-06-01`）か、オフセットつきの日時（`2026-06-01T23:05:09+09:00`）。
@@ -199,7 +200,7 @@ LINE など一部のクローラーは、`<template>` の中の `<title>` / `<me
 - 見た目の変更だけなど「更新日を進めたくない保存」と区別したいときは、コンテンツタイプに日付のフィールド（例 `modifiedDate`）を作り、
   `publishedTime` と同じ書式の customField で整形して、`updatedAt` の代わりにバインドする。
 - **static レシピのページでは `{$this.updatedAt}` を使わない。** static には記事が無く、customField で `{$this.updatedAt}` を参照すると
-  ビルドした時刻になる（ビルドのたびに変わる）。固定ページは下の `dcterms.modified` で日付を直接書く。
+  ビルドした時刻になる（ビルドのたびに変わる）。固定ページは下の「テンプレートの日付」（`templateModifiedTime`）を使う。
 - template の中のダミーの値は読まれない（読むのは描画結果だけ）。
 
 ### 記事以外のページ（トップ・一覧・固定ページ）の更新日: dcterms.modified
@@ -209,12 +210,17 @@ LINE など一部のクローラーは、`<template>` の中の `<title>` / `<me
 （優先順は 記事の更新日 → `dcterms.modified` → 記事の公開日。`og:updated_time` は Open Graph の仕様に無いので読まない）。
 `<link rel="schema.dcterms" …>` は `dcterms.` という接頭辞の宣言で、meta とセットで書く。
 
-- **トップ**: 雛形に入っている。載っている記事の先頭（並び順と同じ `publishDate` が一番新しい記事）の公開日を書き出す。
-  記事が 1 件も無ければ meta ごと出ない。値はレシピの `latestNews` の customField `publishedTime`（記事詳細と同じ書式）。
+- **トップ**: 雛形に入っている。`dcterms.modified` を 2 つ書き出し、sitemap は新しいほうを使う（同じ meta が複数あれば一番新しい日時）。
+  1 つ目はテンプレートの日付（下の「テンプレートの日付」）。2 つ目は載っている記事の先頭（並び順と同じ `publishDate` が
+  一番新しい記事）の公開日で、値はレシピの `latestNews` の customField `publishedTime`（記事詳細と同じ書式）。
+  値が無いものは出ない。`<link rel="schema.dcterms">` が二重に出ないよう、link はテンプレートの日付の側にだけ置いている。
 
 ```html
-<template data-gen-scope="" data-gen-if="latestNews.length" data-gen-insert-before="">
+<template data-gen-scope="" data-gen-if="templateModifiedTime" data-gen-insert-before="">
   <link rel="schema.dcterms" href="http://purl.org/dc/terms/">
+  <meta name="dcterms.modified" data-gen-attrs="content:templateModifiedTime" content="2026-01-01T09:00:00+09:00">
+</template>
+<template data-gen-scope="" data-gen-if="latestNews.length" data-gen-insert-before="">
   <meta name="dcterms.modified" data-gen-if="latestNews.0.publishedTime" data-gen-attrs="content:latestNews.0.publishedTime" content="2026-01-01T09:00:00+09:00">
 </template>
 ```
@@ -234,12 +240,41 @@ LINE など一部のクローラーは、`<template>` の中の `<title>` / `<me
 </template>
 ```
 
-- **固定ページ**: 日付をテンプレートに直接書く（内容を直したときに手で書き換える）。
+- **固定ページ**: 雛形（`about`・`contact`・`faq`）に入っている。テンプレートの日付（下）を書き出す。
+  日付をテンプレートに直接書いてもよい（`<meta name="dcterms.modified" content="2026-04-01">`。内容を直したときに手で書き換える）。
+
+### テンプレートの日付（templateModifiedTime）
+
+`npm run generate:html`（`scripts/generate-html.ts`。CI のビルドもこれを使う）は、描画の直前に各ページのデータへ
+`templateModifiedTime` を足す。値は **そのページのテンプレートのファイルを変えたコミットのうち、目印
+`Frelio-Lastmod: skip` の無い最新のものの日時**（コミットの author date・オフセットつき ISO 8601）。
+テンプレートを直してコミットすると、そのページの更新日が進む。
 
 ```html
-<link rel="schema.dcterms" href="http://purl.org/dc/terms/">
-<meta name="dcterms.modified" content="2026-04-01">
+<template data-gen-scope="" data-gen-if="templateModifiedTime" data-gen-insert-before="">
+  <link rel="schema.dcterms" href="http://purl.org/dc/terms/">
+  <meta name="dcterms.modified" data-gen-attrs="content:templateModifiedTime" content="2026-01-01T09:00:00+09:00">
+</template>
 ```
+
+- **更新日に数えないコミット**: 誤字の直しなど、ページの更新日を進めたくないコミットには、メッセージの最後の段落に
+  git のトレーラー `Frelio-Lastmod: skip` を書く（値の大文字小文字・前後の空白は問わない）。
+  `npm run bake` の焼き込みのコミットには自動で付く（[template-bake.md](./template-bake.md)）。
+
+  ```bash
+  git commit -m "fix: 会社概要の誤字" -m "Frelio-Lastmod: skip"
+  ```
+
+- 数えるのはテンプレートのファイル自身の変更だけ（共通パーツ `_parts/*.htm`・CSS・JS・コンテンツの変更では進まない）。
+  改名・移動はたどる。マージコミットそのものは数えない（取り込まれた元のコミットの日時になる）。
+- 値が無いときは足さない（テンプレートは `data-gen-if` で meta ごと出さない）: git が無い・git リポジトリでない・
+  **浅い取得**（`fetch-depth: 1` 等。全ページが同じ日付になるため使わない。雛形のワークフローは `fetch-depth: 0`）・
+  そのテンプレートのコミットが目印つきしか無い・未コミットの新規ファイル。管理画面のプレビューにも出ない。
+- データに `templateModifiedTime` が既にあれば上書きしない（レシピの customField で自前の値を入れられる）。
+- data-json のファイルは書き換えない（メモリ上で足すだけ）。焼き込み（`npm run bake`）では足さない。
+- 一覧・記事の詳細には入れていない（記事の詳細は `article:modified_time` が優先される）。
+- 仕組みは `scripts/lib/template-modified.ts`。過去の（目印の仕組みより前の）焼き込みのコミットは目印が無いので、
+  その日付が出ることがある。
 
 ## 雛形のサイト名「Frelio Demo」を書き換える
 

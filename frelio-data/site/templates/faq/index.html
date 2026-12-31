@@ -8,6 +8,12 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="よくある質問 | Frelio Demo">
   <meta property="og:description" content="Frelio Demo へのよくある質問と回答です。">
+  <!-- ページの更新日（sitemap.xml の lastmod の元。docs/frelio/page-meta.md）。このテンプレートを変えたコミットのうち、
+       目印 Frelio-Lastmod: skip の無い最新の日時（templateModifiedTime。ビルドが git の履歴から足す）。値が無ければ出さない。 -->
+  <template data-gen-scope="" data-gen-if="templateModifiedTime" data-gen-insert-before="">
+    <link rel="schema.dcterms" href="http://purl.org/dc/terms/">
+    <meta name="dcterms.modified" data-gen-attrs="content:templateModifiedTime" content="2026-01-01T09:00:00+09:00">
+  </template>
   <link rel="stylesheet" href="/faq/styles/index.css">
   <script type="module" src="/faq/scripts/index.js"></script>
 </head>

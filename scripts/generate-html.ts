@@ -3,6 +3,11 @@
  *
  * FrelioDataJson → HTML の変換（ビルドパイプライン Phase 2）
  *
+ * 描画の直前に、各 data-json の data へテンプレートの日付 templateModifiedTime を足す（メモリ上だけ。
+ * data-json のファイルは書き換えない）。値はそのテンプレートを変えたコミットのうち、目印 `Frelio-Lastmod: skip` の
+ * 無い最新のものの日時。git が無い・浅い取得のときは足さない（テンプレートは meta ごと出さない）。
+ * data に既に templateModifiedTime があれば上書きしない（scripts/lib/template-modified.ts・issue #495）。
+ *
  * @example
  * npx tsx scripts/generate-html.ts
  * npx tsx scripts/generate-html.ts --dry-run
@@ -17,6 +22,7 @@ import type { FrelioDataJson } from '@c-time/frelio-data-json'
 import { readFileSync, writeFileSync, mkdirSync, unlinkSync, existsSync, readdirSync } from 'fs'
 import { dirname, join, extname } from 'path'
 import { parseArgs } from 'util'
+import { injectTemplateModifiedTime, readTemplateModifiedTimes } from './lib/template-modified.js'
 
 const { values } = parseArgs({
   options: {
@@ -68,7 +74,11 @@ async function main(): Promise<void> {
     filePath,
     dataJson: JSON.parse(readFileSync(filePath, 'utf-8')) as FrelioDataJson,
   }))
-  const dataJsons: FrelioDataJson[] = parsedJsons.map(p => p.dataJson)
+  // テンプレートの変更履歴からページの更新日を足す（ページの <head> の dcterms.modified → sitemap の lastmod）
+  const quiet = values['log-level'] === 'quiet'
+  const templateTimes = readTemplateModifiedTimes(TEMPLATE_ROOT, { log: quiet ? undefined : (message) => console.log(message) })
+  if (!quiet && templateTimes.size > 0) console.log(`Template modified times: ${templateTimes.size} template(s) from git history`)
+  const dataJsons: FrelioDataJson[] = injectTemplateModifiedTime(parsedJsons.map(p => p.dataJson), templateTimes)
 
   console.log(`Found ${dataJsons.length} data JSON files`)
 

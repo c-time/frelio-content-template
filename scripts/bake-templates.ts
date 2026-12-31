@@ -11,11 +11,18 @@
  * 前提: 先に `npm run generate`（data-json 生成）を実行しておくこと。
  *
  * @example
- * npx tsx scripts/bake-templates.ts                 # 焼き込み実行（latest 代表）
+ * npx tsx scripts/bake-templates.ts                 # 焼き込み実行（latest 代表）→ 差分があればコミット（push はしない）
+ * npx tsx scripts/bake-templates.ts --no-commit     # 焼き込むだけ（コミットしない。確認用）
  * npx tsx scripts/bake-templates.ts --pick first     # 先頭コンテンツを代表に
  * npx tsx scripts/bake-templates.ts --dry-run        # 書き込まず結果のみ表示
  * npx tsx scripts/bake-templates.ts --check          # 冪等性検証（差分で非0終了）
  * npx tsx scripts/bake-templates.ts --check --warn-only  # 差分があっても警告だけ出して 0 で終わる（npm run check 用）
+ *
+ * 焼き込みはコミットまで込み（issue #495）: テンプレートの変更履歴をページの更新日（templateModifiedTime）に使うため、
+ * 焼き込みのコミットには目印 `Frelio-Lastmod: skip` を付けて数えないようにする。git リポジトリで、
+ * テンプレートのフォルダに焼き込み以外の未コミットの変更（ステージ済み・未ステージ・未追跡）がある・git の作者が
+ * 未設定なら、焼き込む前に止まる。差分が出たらテンプレートのフォルダだけをコミットする（scripts/lib/bake-commit.ts）。
+ * --check / --dry-run / --no-commit は git に触れない。git リポジトリでなければ書き込むだけ。
  *
  * 注意: 焼き込みテンプレは `/styles/...`・`/scripts/...` を絶対パス参照するため、
  * file:// 直開きでは CSS/JS は読み込まれない（構造＋クローム＋実データは見える・無スタイル）。
@@ -32,6 +39,7 @@ import type { FrelioDataJson } from '@c-time/frelio-data-json'
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'fs'
 import { dirname, join, extname } from 'path'
 import { parseArgs } from 'util'
+import { bakeAndCommit, createGitRunner, describeBakeCommitOutcome } from './lib/bake-commit.js'
 
 const { values } = parseArgs({
   options: {
@@ -40,6 +48,8 @@ const { values } = parseArgs({
     // --check と一緒に使う。差分があっても標準エラーへ警告を出すだけで、終了コードは 0 にする。
     // bake:check はビルド・デプロイを止めない（警告どまり）ため、npm run check はこれを付けて呼ぶ（issue #495）
     'warn-only': { type: 'boolean', default: false },
+    // 焼き込むだけでコミットしない（確認用）。既定は焼き込みの差分をコミットする（issue #495）
+    'no-commit': { type: 'boolean', default: false },
     pick: { type: 'string', default: 'latest' },
     'log-level': { type: 'string', default: 'info' },
   },
@@ -116,6 +126,7 @@ async function main(): Promise<void> {
   // 書き戻し / dry-run / check
   const drift: string[] = []
   const writtenPaths = new Set<string>()
+  let commitLines: { ok: boolean; lines: string[] } | null = null
   if (values.check) {
     for (const output of result.outputs) {
       const fullPath = join(TEMPLATE_ROOT, output.templatePath)
@@ -126,23 +137,37 @@ async function main(): Promise<void> {
     // data-gen-insert-before 付きの template は、焼き込み 1 回目と 2 回目で空白（インデント）だけが
     // 変わることがある（gentl は描画結果を消すときに直前の空白も消すため）。1 回の `npm run bake` で
     // bake:check が通るように、差分がなくなるまで焼き直す（最大 3 回・issue #435）。
-    for (let pass = 0; pass < 3; pass++) {
-      let changed = 0
-      for (const output of result.outputs) {
-        const fullPath = join(TEMPLATE_ROOT, output.templatePath)
-        // テンプレートは既存ファイル。ディレクトリは作らない（パス不一致＝設定ミスを検出）
-        if (!existsSync(fullPath)) {
-          if (pass === 0) console.error(`Template not found (skipped write): ${fullPath}`)
-          continue
+    const writeBaked = async (): Promise<void> => {
+      for (let pass = 0; pass < 3; pass++) {
+        let changed = 0
+        for (const output of result.outputs) {
+          const fullPath = join(TEMPLATE_ROOT, output.templatePath)
+          // テンプレートは既存ファイル。ディレクトリは作らない（パス不一致＝設定ミスを検出）
+          if (!existsSync(fullPath)) {
+            if (pass === 0) console.error(`Template not found (skipped write): ${fullPath}`)
+            continue
+          }
+          const baked = ensureDoctype(output.html)
+          if (readFileSync(fullPath, 'utf-8') === baked) continue
+          writeFileSync(fullPath, baked)
+          writtenPaths.add(output.templatePath)
+          changed++
         }
-        const baked = ensureDoctype(output.html)
-        if (readFileSync(fullPath, 'utf-8') === baked) continue
-        writeFileSync(fullPath, baked)
-        writtenPaths.add(output.templatePath)
-        changed++
+        if (changed === 0) break
+        result = await bakeOnce()
       }
-      if (changed === 0) break
-      result = await bakeOnce()
+    }
+    if (values['no-commit']) {
+      await writeBaked()
+    } else {
+      // 焼き込みはコミットまで込み。前提を満たさなければ焼き込む前に止まる（issue #495）
+      const outcome = await bakeAndCommit({ git: createGitRunner(process.cwd()), templateRoot: TEMPLATE_ROOT, bake: writeBaked })
+      commitLines = describeBakeCommitOutcome(outcome, { rerun: 'npm run bake', noCommit: 'npm run bake -- --no-commit' })
+      if (!commitLines.ok) {
+        console.error('')
+        for (const line of commitLines.lines) console.error(line)
+        process.exit(1)
+      }
     }
   }
   const written = writtenPaths.size
@@ -178,6 +203,8 @@ async function main(): Promise<void> {
     console.log('\n(dry-run: テンプレートへの書き戻しは行っていません)')
   } else {
     console.log(`\nWrote ${written} template(s).`)
+    if (commitLines) for (const line of commitLines.lines) console.log(line)
+    else console.log('（--no-commit: コミットはしていません）')
   }
 }
 

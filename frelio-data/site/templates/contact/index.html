@@ -3,6 +3,12 @@
 <head>
   <template data-gen-scope="" data-gen-include="_parts/head.htm"></template>
   <title>お問い合わせ | Frelio Demo</title>
+  <!-- ページの更新日（sitemap.xml の lastmod の元。docs/frelio/page-meta.md）。このテンプレートを変えたコミットのうち、
+       目印 Frelio-Lastmod: skip の無い最新の日時（templateModifiedTime。ビルドが git の履歴から足す）。値が無ければ出さない。 -->
+  <template data-gen-scope="" data-gen-if="templateModifiedTime" data-gen-insert-before="">
+    <link rel="schema.dcterms" href="http://purl.org/dc/terms/">
+    <meta name="dcterms.modified" data-gen-attrs="content:templateModifiedTime" content="2026-01-01T09:00:00+09:00">
+  </template>
   <link rel="stylesheet" href="/contact/styles/index.css">
   <!-- Cloudflare Turnstile（スパム対策）。サイトキーは worker の /config から取得し明示レンダリングする -->
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>

@@ -15,6 +15,12 @@
     <meta property="og:url" data-gen-if="site.url" data-gen-attrs="content:canonicalUrl" content="https://example.com/about/">
     <meta property="og:site_name" data-gen-if="site.title" data-gen-attrs="content:site.title" content="サイト名">
   </template>
+  <!-- ページの更新日（sitemap.xml の lastmod の元。docs/frelio/page-meta.md）。このテンプレートを変えたコミットのうち、
+       目印 Frelio-Lastmod: skip の無い最新の日時（templateModifiedTime。ビルドが git の履歴から足す）。値が無ければ出さない。 -->
+  <template data-gen-scope="" data-gen-if="templateModifiedTime" data-gen-insert-before="">
+    <link rel="schema.dcterms" href="http://purl.org/dc/terms/">
+    <meta name="dcterms.modified" data-gen-attrs="content:templateModifiedTime" content="2026-01-01T09:00:00+09:00">
+  </template>
   <link rel="stylesheet" href="/about/styles/index.css">
   <script type="module" src="/about/scripts/index.js"></script>
 </head>

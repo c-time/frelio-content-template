@@ -99,7 +99,14 @@ jobs:
         run: |
           npm run generate:dep-map
           npx frelio-data-json-generator --full-rebuild
-          npx frelio-gentl
+          # HTML 生成。サイトの scripts/generate-html.ts（テンプレートの変更履歴からページの更新日 templateModifiedTime を
+          # 足す・issue #495）を使う。無い・古い（編集して保持している）ときは従来どおり npx frelio-gentl（更新日は足さない）
+          if [ -f scripts/generate-html.ts ] && [ -f scripts/lib/template-modified.ts ] && grep -q 'lib/template-modified' scripts/generate-html.ts; then
+            npx tsx scripts/generate-html.ts
+          else
+            echo "::notice::scripts/generate-html.ts が古い（または無い）ため、npx frelio-gentl で生成します（ページの更新日にテンプレートの履歴は使いません）"
+            npx frelio-gentl
+          fi
           npm run build
 
       # CSS/JS の参照に中身のハッシュのクエリ（?v=xxxxxxxx）を付ける（issue #447）。
