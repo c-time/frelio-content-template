@@ -49,6 +49,8 @@
 - 非 live のときのみ `run_worker_first=true` となり、Worker が全リクエストで holding page（403/503・noindex）を返す。live では静的ページに Worker が介在しない。
 - **プレビューは止めない**: `prelaunch` / `maintenance` でも、staging のプレビュー（`staging-<worker名>.<subdomain>.workers.dev`・個人プレビュー `staging-<user>-…`・その版のバージョン URL）では中身をそのまま見せる（`closed` は止める）。staging のワークフローがプレビュー版（`wrangler versions upload`）にだけ `--var FRELIO_PREVIEW_WORKER_NAME:<worker名>` を付け、Worker は「この名前が付いた版が `<何か>-<worker名>.<subdomain>.workers.dev` で呼ばれたとき」だけ通す（`worker/index.ts` の `isSiteModeBypassHost`）。本番の `wrangler deploy` には付けないので、本番（独自ドメイン・`<worker名>.<subdomain>.workers.dev`）は従来どおり止まる。ワークフローと `worker/index.ts` を更新した後の staging のビルドから効く。
 - 本番は独自ドメインのみで配信する（`workers_dev=false` で `workers.dev` を無効化）。
+  `set-mode` / `set-domain` は `wrangler.content.toml` を作り直すが、`workers_dev` は元の値を変えない
+  （`true` にしてある・行を消してあるサイトはそのまま。workers.dev で本番配信しているサイトが届かなくならないように）。
 
 
 ## 管理画面のローカル起動
