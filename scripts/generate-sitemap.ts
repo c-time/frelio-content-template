@@ -6,9 +6,10 @@
  * 一覧のページ送りのページ（ページネーション付き list レシピの 2 ページ目以降。例 /news/page/2.html）も
  * 既定で除外する（入口の 1 ページ目は載せる）。--include-paged-lists / SITEMAP_INCLUDE_PAGED_LISTS=1 で載せる。
  *
- * lastmod はページ内の更新日の meta（<meta property="article:modified_time">）から取る。meta が無いページ・
- * 値が日時として読めないページには lastmod を出さない（ビルドした時刻や Git の記録は使わない。issue #495）。
- * 更新日はテンプレートがデータから書き出す（docs/frelio/page-meta.md）。
+ * lastmod はページ内の meta から取る。更新日（<meta property="article:modified_time">）を第一に使い、
+ * 更新日が無いページだけ公開日（article:published_time）を使う（優先順は LASTMOD_META_PRIORITY）。
+ * どちらも無い・値が日時として読めないページには lastmod を出さない（ビルドした時刻や Git の記録は使わない。issue #495）。
+ * 日時はテンプレートがデータから書き出す（docs/frelio/page-meta.md）。
  *
  * 基準 URL の優先順: --base-url > 環境変数 SITE_BASE_URL > admin/config.json の productionUrl。
  * 本番向けのデプロイ（promote-production / _deploy）が自動で実行する（staging プレビューでは生成しない）。
@@ -154,8 +155,13 @@ export function hasNoindexMeta(html: string): boolean {
     || /<meta\s[^>]*content\s*=\s*["'][^"']*noindex[^"']*["'][^>]*name\s*=\s*["']robots["'][^>]*>/i.test(html)
 }
 
-/** lastmod に使う更新日の meta（property / name のどちらでも可）。先に書いたものを優先はせず、一番新しい日時を使う */
-const MODIFIED_META_KEYS = ['article:modified_time']
+/**
+ * lastmod に使う meta（property / name のどちらでも可）と、その優先順。**優先順を変えるのはここだけ。**
+ * 先頭から順に見て、読める値がある最初のものを使う（同じ meta が複数あれば一番新しい日時）。
+ * - article:modified_time … 記事が最後に変更された日時（lastmod の意味＝「ページが最後に変更された日」と同じ）
+ * - article:published_time … 記事が最初に公開された日時（更新日が無いページだけ、代わりに使う）
+ */
+export const LASTMOD_META_PRIORITY: readonly string[] = ['article:modified_time', 'article:published_time']
 
 /** 入れ子も含めて <template>…</template> を取り除く（中身はダミー。描画結果は template の外に出る） */
 function stripTemplates(html: string): string {
@@ -212,21 +218,26 @@ function lastmodToTime(lastmod: string): number {
 }
 
 /**
- * ページの HTML から更新日を読む（<head> の <meta property="article:modified_time" content="…">）。
- * template の中（ダミー）とコメントの中は読まない。複数あれば一番新しい日時。無い・読めないときは null。
+ * ページの HTML から lastmod に使う日時を読む（<head> の meta。LASTMOD_META_PRIORITY の順＝更新日 → 公開日）。
+ * template の中（ダミー）とコメントの中は読まない。どれも無い・読めないときは null。
  */
 export function readPageModified(html: string): string | null {
   const headMatch = /<head\b[^>]*>([\s\S]*?)<\/head\s*>/i.exec(html.replace(/<!--[\s\S]*?-->/g, ''))
   if (!headMatch) return null
   const head = stripTemplates(headMatch[1])
-  let newest: string | null = null
+  const newestByKey = new Map<string, string>()
   for (const tag of head.match(/<meta\b[^>]*>/gi) ?? []) {
     const key = (readAttr(tag, 'property') ?? readAttr(tag, 'name') ?? '').trim().toLowerCase()
-    if (!MODIFIED_META_KEYS.includes(key)) continue
+    if (!LASTMOD_META_PRIORITY.includes(key)) continue
     const lastmod = toLastmod(readAttr(tag, 'content') ?? '')
-    if (lastmod && (newest === null || lastmodToTime(lastmod) > lastmodToTime(newest))) newest = lastmod
+    const newest = newestByKey.get(key)
+    if (lastmod && (newest === undefined || lastmodToTime(lastmod) > lastmodToTime(newest))) newestByKey.set(key, lastmod)
   }
-  return newest
+  for (const key of LASTMOD_META_PRIORITY) {
+    const lastmod = newestByKey.get(key)
+    if (lastmod) return lastmod
+  }
+  return null
 }
 
 /** ディレクトリの index.html とファイルベースの詳細（news/foo.html 等）の *.html をすべて集める */
@@ -332,7 +343,7 @@ function main(): void {
 
   if (logLevel !== 'quiet') {
     console.log(`Total URLs: ${entries.size}`)
-    console.log(`With lastmod: ${[...entries.values()].filter((e) => e.lastmod).length}（ページ内の article:modified_time から）`)
+    console.log(`With lastmod: ${[...entries.values()].filter((e) => e.lastmod).length}（ページ内の更新日・公開日の meta から）`)
     if (pagedExcluded > 0) console.log(`Excluded paged list pages: ${pagedExcluded}（--include-paged-lists で載せる）`)
     console.log(`Output: ${OUTPUT_PATH}`)
   }

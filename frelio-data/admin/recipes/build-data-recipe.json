@@ -10,6 +10,7 @@
           "templatePath": "news/_detail/index.html",
           "include": { "site": true },
           "customFields": [
+            { "field": "publishedTime", "source": "{$this.publishDate}", "type": "date", "format": "YYYY-MM-DD[T]HH:mm:ssZ" },
             { "field": "publishDate", "source": "{$this.publishDate}", "type": "date", "format": "YYYY-MM-DD" },
             { "field": "eyecatchSrc", "source": "/storage/{$this.eyecatch.url}", "type": "string" },
             { "field": "eyecatchSrcset", "source": "{$this.eyecatch}", "type": "srcset" },

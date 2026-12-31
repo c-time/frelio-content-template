@@ -41,7 +41,7 @@ CMS 管理画面・デプロイ関連（`admin/`（SPA）, `admin-worker/`（バ
 | 予約反映（指定時刻の自動公開／非公開） | `docs/frelio/scheduled-publish.md`（セットアップは `workers/scheduled-publish/README.md`） |
 | ファイル限定配信（期限付きダウンロード URL のメール配信） | `workers/file-delivery/README.md` |
 | 日時のタイムゾーン設定・公開日の持ち方 | `docs/frelio/dates-and-timezones.md` |
-| ページごとの title / description / OGP / canonical を作る・更新日の meta（sitemap.xml の lastmod の元）・`data-gen-insert-before` の理由と CSS への影響 | `docs/frelio/page-meta.md` |
+| ページごとの title / description / OGP / canonical を作る・公開日・更新日の meta（sitemap.xml の lastmod の元）・`data-gen-insert-before` の理由と CSS への影響 | `docs/frelio/page-meta.md` |
 | RSS / Atom フィードを出す（list レシピの `feed`）・head の `<link rel="alternate">` | `docs/frelio/feed.md` |
 | UI 部品（ダイアログ・メニュー・カルーセル等）・フォーム・レイアウト・アニメーションを新規に書く・表示速度やアクセシビリティを作り込む | `docs/frelio/modern-web-guidance.md`（Web 上の Modern Web Guidance を読みに行く手順と、Frelio の規則を優先する項目） |
 

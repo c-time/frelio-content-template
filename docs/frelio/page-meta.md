@@ -162,28 +162,42 @@ LINE など一部のクローラーは、`<template>` の中の `<title>` / `<me
 一覧レシピの `customFields` は**各アイテムに**適用されるもので、ページ全体の値（canonical 用の絶対 URL）は作れない。
 一覧ページの canonical / og:url が必要なら、当面は本番 URL を静的に書く。
 
-## 更新日（article:modified_time）と sitemap.xml の lastmod
+## 公開日・更新日の meta と sitemap.xml の lastmod
 
-`sitemap.xml` の `<lastmod>` は、ページの `<head>` にある更新日の meta から作られる。**meta が無いページには lastmod が出ない**
-（ビルドした時刻や Git の記録は使わない。記事を直していないのに日付だけ新しくなるのを避けるため）。
+記事のページには、公開日と更新日を meta で書き出す（どちらも Open Graph の article の項目。`og:type` が `article` のページ用）。
 
-- 読む meta: `<meta property="article:modified_time" content="…">`（Open Graph の article の項目。`og:type` が `article` のページ用）。
+| meta | 意味 | 雛形での元の値 |
+|---|---|---|
+| `article:published_time` | 記事が最初に公開された日時 | レシピの customField `publishedTime`（`publishDate` をタイムゾーンつきの日時にしたもの） |
+| `article:modified_time` | 記事が最後に変更された日時 | データの `updatedAt`（記事を最後に保存した日時。保存タイムゾーンつき） |
+
+`sitemap.xml` の `<lastmod>` は「ページが最後に変更された日」を伝える欄なので、**更新日を第一に使い、更新日が無いページだけ公開日を使う**。
+**どちらも無いページには lastmod が出ない**（ビルドした時刻や Git の記録は使わない。記事を直していないのに日付だけ新しくなるのを避けるため）。
+優先順は `scripts/generate-sitemap.ts` の `LASTMOD_META_PRIORITY` の 1 か所で決めている。
+
 - 値は ISO 8601。日付だけ（`2026-06-01`）か、オフセットつきの日時（`2026-06-01T23:05:09+09:00`）。
-  時刻があってオフセットが無い値は日付だけに丸める。日時として読めない値は無視する（lastmod を出さない）。
-- 雛形の記事詳細（`news/_detail/index.html`）には入っている。データの `updatedAt`（記事を最後に保存した日時。保存タイムゾーンつき）を
-  そのままバインドしているので、レシピの変更は要らない。
+  時刻があってオフセットが無い値は日付だけに丸める。日時として読めない値は無視する（次の候補を見る）。
+- 雛形の記事詳細（`news/_detail/index.html`）には両方入っている。
 
 ```html
 <template data-gen-scope="" data-gen-insert-before="">
   <meta property="og:type" content="article">
+  <meta property="article:published_time" data-gen-if="publishedTime" data-gen-attrs="content:publishedTime" content="2026-01-01T09:00:00+09:00">
   <meta property="article:modified_time" data-gen-if="updatedAt" data-gen-attrs="content:updatedAt" content="2026-01-01T09:00:00+09:00">
 </template>
 ```
 
-- ほかの detail レシピのテンプレートにも同じ 1 行を足せば lastmod が出る（detail のデータには必ず `updatedAt` がある）。
+```json
+{ "field": "publishedTime", "source": "{$this.publishDate}", "type": "date", "format": "YYYY-MM-DD[T]HH:mm:ssZ" },
+{ "field": "publishDate", "source": "{$this.publishDate}", "type": "date", "format": "YYYY-MM-DD" }
+```
+
+- **`publishedTime` は、`publishDate` を表示用に整形して上書きする customField より前に書く。** customField は上から順に適用され、
+  後ろに書くと、時刻とタイムゾーンが落ちた `YYYY-MM-DD` から作ってしまう。
+- ほかの detail レシピのテンプレートにも同じ行を足せば lastmod が出る（detail のデータには必ず `updatedAt` がある。
+  更新日の 1 行だけならレシピの変更は要らない）。
 - 見た目の変更だけなど「更新日を進めたくない保存」と区別したいときは、コンテンツタイプに日付のフィールド（例 `modifiedDate`）を作り、
-  レシピの customField で `{ "field": "modifiedTime", "source": "{$this.modifiedDate}", "type": "date", "format": "YYYY-MM-DD[T]HH:mm:ssZ" }`
-  のように整形して、`updatedAt` の代わりにバインドする。
+  `publishedTime` と同じ書式の customField で整形して、`updatedAt` の代わりにバインドする。
 - **static レシピのページでは `{$this.updatedAt}` を使わない。** static には記事が無く、customField で `{$this.updatedAt}` を参照すると
   ビルドした時刻になる（ビルドのたびに変わる）。固定ページに lastmod を出したいときは、テンプレートに日付を直接書く
   （内容を直したときに手で書き換える）。
